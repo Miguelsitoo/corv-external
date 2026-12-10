@@ -143,7 +143,8 @@ struct ContainerLocator {
             guard let entries = try? fm.contentsOfDirectory(atPath: root) else { continue }
             for name in entries {
                 let url = URL(fileURLWithPath: root).appendingPathComponent(name, isDirectory: true)
-                if let id = bundleID(ofContainer: url), id.hasSuffix(bundleID) {
+                // `self.` obligatorio: el parámetro `bundleID` oculta el método homónimo.
+                if let id = self.bundleID(ofContainer: url), id.hasSuffix(bundleID) {
                     urls.append(url)
                 }
             }

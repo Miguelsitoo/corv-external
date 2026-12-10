@@ -99,18 +99,20 @@ final class SkinCatalog {
         for (i, dest) in destinations.enumerated() {
             // empareja por orden: destino i ← payload[i] (si hay menos payload que destinos,
             // se usa el mismo nombre de archivo que el destino dentro de payload/)
-            let src: URL? = i < payloadFiles.count
-                ? payloadFiles[i]
-                : payloadFiles.first { $0.lastPathComponent == (dest as NSString).lastPathComponent }
+            let src: URL?
+            if i < payloadFiles.count {
+                src = payloadFiles[i]
+            } else {
+                let want = (dest as NSString).lastPathComponent
+                src = payloadFiles.first(where: { $0.lastPathComponent == want })
+            }
             guard let src else { continue }
-            let bytes = (try? Data(contentsOf: src))?.count ?? 0
             rules.append(PatchRule(op: .replace,
                                    destination: dest,
                                    source: "payload/\(src.lastPathComponent)",
                                    sha256: nil,
                                    optional: false,
                                    key: nil, valueType: nil, value: nil, force: true))
-            _ = bytes
         }
         // tras reemplazar bundles, quita sus líneas de fileinfo para que el verificador
         // del juego no marque el archivo cambiado

@@ -12,7 +12,9 @@ options:
 
 settings:
   base:
-    SWIFT_VERSION: "5.9"
+    # Xcode sólo acepta versiones de lenguaje 4.0 / 4.2 / 5.0 / 6.0: "5.9" hace fallar
+    # el build con «SWIFT_VERSION '5.9' is unsupported». El modo 5.0 es el correcto.
+    SWIFT_VERSION: "5.0"
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGNING_ALLOWED: "NO"
     CODE_SIGN_IDENTITY: ""
@@ -26,6 +28,12 @@ targets:
     platform: iOS
     sources:
       - path: CorvExternal
+        # Info.plist y el .entitlements se usan por ruta (INFOPLIST_FILE /
+        # CODE_SIGN_ENTITLEMENTS): si además entran como recursos, Xcode falla con
+        # «Multiple commands produce …/Info.plist».
+        excludes:
+          - "Info.plist"
+          - "CorvExternal.entitlements"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.corv.external

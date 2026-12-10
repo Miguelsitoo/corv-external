@@ -53,7 +53,6 @@ final class BackupStore {
     /// Copia el original antes de sobrescribirlo. Devuelve la instantánea actualizada.
     func stage(_ snapshot: BackupSnapshot, original: URL, destination: String) throws -> BackupSnapshot {
         var snap = snapshot
-        let fm = FileManager.default
         let name = "\(snap.entries.count)-\(original.lastPathComponent.prefix(60)).orig"
         let dest = folder(for: snap).appendingPathComponent(name)
         let data = try Data(contentsOf: original)

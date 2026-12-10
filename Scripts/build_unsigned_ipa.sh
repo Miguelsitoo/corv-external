@@ -57,13 +57,19 @@ STAGE="$BUILD/ipa"
 mkdir -p "$STAGE/Payload"
 cp -R "$APP" "$STAGE/Payload/"
 
-# si hay ldid, se firman los entitlements (TrollStore no lo necesita; AltStore sí)
+# entitlement del bypass (platform-application + no-sandbox) con las herramientas de macOS.
+# `codesign` siempre está en macOS; ldid es opcional.
+ENT="CorvExternal/CorvExternal.entitlements"
+echo "==> firma ad-hoc con $ENT (entitlements del bypass)"
+codesign --force --sign - --timestamp=none --entitlements "$ENT" "$STAGE/Payload/$APP_NAME.app" || true
 if command -v ldid >/dev/null 2>&1; then
-  echo "==> ldid -S sobre el binario (entitlements del proyecto)"
-  ldid -S"CorvExternal/CorvExternal.entitlements" "$STAGE/Payload/$APP_NAME.app/$APP_NAME"
+  echo "==> ldid -S sobre el binario (mismos entitlements)"
+  ldid -S"$ENT" "$STAGE/Payload/$APP_NAME.app/$APP_NAME" || true
 else
-  echo "==> ldid no está instalado: la .ipa queda SIN firmar"
+  echo "==> ldid no está instalado: queda la firma ad-hoc de codesign"
 fi
+echo "==> entitlements embebidos:"
+codesign -d --entitlements :- "$STAGE/Payload/$APP_NAME.app" 2>&1 || true
 
 ( cd "$STAGE" && zip -qry "$OUT" Payload )
 echo "==> listo: $OUT"

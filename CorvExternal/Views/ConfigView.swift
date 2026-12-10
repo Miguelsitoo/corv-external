@@ -35,7 +35,7 @@ struct ConfigContent: View {
                 ToolbarItem(placement: .principal) {
                     Text("Config").font(Theme.titleFont).foregroundStyle(Theme.ink)
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button { engine.refreshContainers() } label: {
                         Image(systemName: "arrow.clockwise")
                     }
@@ -214,7 +214,7 @@ struct LogSheet: View {
             .listStyle(.plain)
             .navigationTitle("Registro")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Cerrar") { dismiss() }
                 }
             }

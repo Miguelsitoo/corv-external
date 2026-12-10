@@ -50,7 +50,9 @@ struct RootTabView: View {
         HStack(spacing: 6) {
             ForEach(Section.allCases) { item in
                 Button {
-                    withAnimation(.snappy(duration: 0.18)) { section = item }
+                    // .snappy(duration:) es iOS 17+; el objetivo mínimo es iOS 16,
+                    // así que se usa un spring equivalente disponible desde iOS 13.
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) { section = item }
                 } label: {
                     VStack(spacing: 4) {
                         Image(systemName: item.icon)

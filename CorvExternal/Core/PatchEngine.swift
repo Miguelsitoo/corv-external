@@ -89,7 +89,13 @@ final class PatchEngine {
                 try mutatePlist(dst, rule: rule, log: log)
 
             case .fileinfoDrop:
-                try dropFromFileinfo(dst, bundleName: rule.value ?? rule.key ?? "", log: log)
+                // El fileinfo puede no estar en esta compilación del juego o vivir en otra
+                // ruta: si la regla es optional, se omite en vez de tumbar todo el Apply.
+                if rule.optional, !FileManager.default.fileExists(atPath: dst.path) {
+                    log("fileinfoDrop omitido (no existe \(rule.destination))")
+                } else {
+                    try dropFromFileinfo(dst, bundleName: rule.value ?? rule.key ?? "", log: log)
+                }
             }
             applied += 1
         }
@@ -139,7 +145,7 @@ final class PatchEngine {
         let root = container.dataURL.standardizedFileURL.path
         guard url.standardizedFileURL.path.hasPrefix(root) else { throw PatchPackageError.unsafePath(relative) }
         // symlink: el destino no puede resolverse fuera del contenedor
-        if let resolved = try? URL(resolvingAliasesOf: url).path, !resolved.hasPrefix(root) {
+        if let resolved = try? URL(resolvingAliasFileAt: url).path, !resolved.hasPrefix(root) {
             throw PatchPackageError.unsafePath(relative)
         }
         return url
@@ -174,7 +180,10 @@ final class PatchEngine {
         let kept = text.split(separator: "\n", omittingEmptySubsequences: false)
             .filter { !$0.hasPrefix("\(bundleName),") }
         let out = kept.joined(separator: "\n")
-        try out.data(using: .isoLatin1)?.write(to: url, options: .atomic)
+        guard let bytes = out.data(using: .isoLatin1) else {
+            throw PatchPackageError.badManifest("fileinfo no es texto Latin-1: \(url.lastPathComponent)")
+        }
+        try bytes.write(to: url, options: .atomic)
         log("fileinfoDrop \(bundleName)")
     }
 

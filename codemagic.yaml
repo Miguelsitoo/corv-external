@@ -26,8 +26,12 @@ workflows:
     scripts:
       - name: Herramientas
         script: |
-          brew install xcodegen ldid || true
+          # separados a propósito: si falla la instalación de xcodegen hay que verlo,
+          # y ldid es opcional (la firma del bypass la hace `codesign`, que ya viene en macOS)
+          brew install xcodegen || true
+          brew install ldid || true
           xcodegen --version
+          ( ldid -v || echo "ldid no disponible: se usará codesign" )
       - name: Generar proyecto
         script: |
           xcodegen generate
@@ -45,11 +49,23 @@ workflows:
             build
       - name: Empaquetar .ipa
         script: |
+          set -e
           APP="build/DerivedData/Build/Products/Release-iphoneos/$APP_NAME.app"
+          ENT="CorvExternal/CorvExternal.entitlements"
+          rm -rf build/ipa
           mkdir -p build/ipa/Payload
           cp -R "$APP" build/ipa/Payload/
-          # entitlements del bypass (platform-application + no-sandbox) si hay ldid
-          ldid -S"CorvExternal/CorvExternal.entitlements" "build/ipa/Payload/$APP_NAME.app/$APP_NAME" || true
+          # Firma ad-hoc con los entitlements del bypass (platform-application + no-sandbox).
+          # Se usa `codesign`, que viene con macOS, para no depender de que brew instale ldid.
+          codesign --force --sign - --timestamp=none --entitlements "$ENT" "build/ipa/Payload/$APP_NAME.app" \
+            || echo "aviso: la firma ad-hoc falló; la .ipa sale sin entitlements (se pueden poner al firmar en GBox)"
+          # y si ldid está, se re-firma el binario con el mismo fichero (TrollStore lo prefiere)
+          if command -v ldid >/dev/null 2>&1; then
+            ldid -S"$ENT" "build/ipa/Payload/$APP_NAME.app/$APP_NAME" || true
+          fi
+          echo "===== entitlements embebidos ====="
+          codesign -d --entitlements :- "build/ipa/Payload/$APP_NAME.app" 2>&1 || true
+          echo "=================================="
           ( cd build/ipa && zip -qry ../../CorvExternal-unsigned.ipa Payload )
           ls -lh CorvExternal-unsigned.ipa
     artifacts:
