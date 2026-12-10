@@ -1,0 +1,56 @@
+#
+# codemagic.yaml — build del .ipa SIN FIRMAR en macOS, para cuando los runners de GitHub
+# Actions no están disponibles. Codemagic tiene capa gratuita con runners macOS.
+#
+# Uso (desde el móvil o la PC, 4 pasos):
+#   1. codemagic.io  ->  Sign up with GitHub  (cuenta dueña del repo)
+#   2. Add application  ->  elegí el repo corv-external
+#   3. Codemagic detecta este archivo solo; si pregunta, elegí "corv-external-unsigned"
+#   4. Start new build  ->  al terminar, descargá el artefacto CorvExternal-unsigned.ipa
+#
+workflows:
+  corv-external-unsigned:
+    name: Corv External — ipa sin firmar
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+      vars:
+        APP_NAME: CorvExternal
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+    scripts:
+      - name: Herramientas
+        script: |
+          brew install xcodegen ldid || true
+          xcodegen --version
+      - name: Generar proyecto
+        script: |
+          xcodegen generate
+      - name: Compilar sin firma
+        script: |
+          xcodebuild \
+            -project CorvExternal.xcodeproj \
+            -scheme "$APP_NAME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            ENABLE_BITCODE=NO \
+            build
+      - name: Empaquetar .ipa
+        script: |
+          APP="build/DerivedData/Build/Products/Release-iphoneos/$APP_NAME.app"
+          mkdir -p build/ipa/Payload
+          cp -R "$APP" build/ipa/Payload/
+          # entitlements del bypass (platform-application + no-sandbox) si hay ldid
+          ldid -S"CorvExternal/CorvExternal.entitlements" "build/ipa/Payload/$APP_NAME.app/$APP_NAME" || true
+          ( cd build/ipa && zip -qry ../../CorvExternal-unsigned.ipa Payload )
+          ls -lh CorvExternal-unsigned.ipa
+    artifacts:
+      - CorvExternal-unsigned.ipa
