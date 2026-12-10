@@ -1,0 +1,12 @@
+# normaliza finales de línea: los scripts se ejecutan en macOS y necesitan LF
+* text=auto
+*.sh   text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+*.py   text eol=lf
+*.swift text eol=lf
+*.json text eol=lf
+*.plist text eol=lf
+*.entitlements text eol=lf
+*.md   text eol=lf
+*.png  binary

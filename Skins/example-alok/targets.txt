@@ -1,0 +1,14 @@
+# targets.txt — una ruta destino por línea, relativa al contenedor de datos del juego.
+# El orden importa: el destino i se empareja con el archivo i de payload/ (si hay menos
+# archivos en payload, se busca por nombre de archivo).
+#
+# Ranuras de armario (ropa): reemplaza los bundles de la ranura que uses.
+# Las rutas reales salen del contenedor decompilado; ejemplo de forma:
+#
+# Documents/contentcache/Compulsory/ios/gameassetbundles/avatarassets/newmale/ob23/wardrobe_tops/slot/male_top_XXXX_0_slot.…~3D
+# Documents/contentcache/Compulsory/ios/gameassetbundles/avatarassets/newmale/ob23/wardrobe_tops/overlay/male_top_XXXX_overlay.…~3D
+#
+# Tablas de ropa (opcional, si la skin cambia la receta del personaje):
+# Documents/contentcache/Compulsory/ios/gameassetbundles/config/clothesrecipes.…~3D
+# Documents/contentcache/Compulsory/ios/gameassetbundles/config/clothesrecipesbytes.…~3D
+# Documents/contentcache/Compulsory/ios/gameassetbundles/config/clothesslotoverlays.…~3D

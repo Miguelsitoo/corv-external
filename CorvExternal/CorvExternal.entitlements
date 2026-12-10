@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Corv External — entitlements.
+
+  Con estos dos permisos es con lo que se leen contenedores AJENOS (el «bypass» del que
+  habla la referencia 3106). No se puede firmar para App Store: van con instalaciones fuera
+  de la tienda (TrollStore con CoreTrust, o ldid -S sobre el binario ya empaquetado).
+      platform-application  -> deja de ser una app de usuario normal (procesos/platform)
+      no-sandbox            -> sin confinamiento de sandbox: /var/mobile/... legible
+  Si tu instalación no admite estos permisos, el catálogo de contenedores saldrá vacío:
+  es el comportamiento esperado, no un fallo de la app.
+-->
+<plist version="1.0">
+<dict>
+	<key>platform-application</key>
+	<true/>
+	<key>com.apple.private.security.no-sandbox</key>
+	<true/>
+	<key>com.apple.private.security.storage.AppDataContainers</key>
+	<true/>
+	<key>com.apple.private.security.storage.MobileAssetGenerativeModels</key>
+	<false/>
+	<key>get-task-allow</key>
+	<false/>
+	<key>task_for_pid-allow</key>
+	<true/>
+	<key>com.apple.system-task-ports</key>
+	<true/>
+	<key>com.apple.private.mobileinstall.allowedSPI</key>
+	<array>
+		<string>Lookup</string>
+		<string>BrowseInfo</string>
+		<string>Install</string>
+	</array>
+	<key>application-identifier</key>
+	<string>com.corv.external</string>
+</dict>
+</plist>

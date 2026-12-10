@@ -1,0 +1,52 @@
+#
+# project.yml — definición del proyecto para XcodeGen
+#   brew install xcodegen && xcodegen generate
+#
+name: CorvExternal
+options:
+  bundleIdPrefix: com.corv
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    ENABLE_BITCODE: "NO"
+    ONLY_ACTIVE_ARCH: "NO"
+    TARGETED_DEVICE_FAMILY: "1,2"
+
+targets:
+  CorvExternal:
+    type: application
+    platform: iOS
+    sources:
+      - path: CorvExternal
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.corv.external
+        INFOPLIST_FILE: CorvExternal/Info.plist
+        CODE_SIGN_ENTITLEMENTS: CorvExternal/CorvExternal.entitlements
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        SUPPORTS_MACCATALYST: "NO"
+        GENERATE_INFOPLIST_FILE: "NO"
+
+# esquema compartido (lo que usa xcodebuild -scheme en el CI y en el script local)
+schemes:
+  CorvExternal:
+    build:
+      targets:
+        CorvExternal: all
+    run:
+      config: Debug
+    profile:
+      config: Release
+    archive:
+      config: Release

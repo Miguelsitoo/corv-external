@@ -1,0 +1,9 @@
+{
+  "id": "example-alok",
+  "name": "Ejemplo — Alok (plantilla)",
+  "author": "—",
+  "character": "Alok",
+  "slot": "top",
+  "notes": "Plantilla. Reemplaza payload/ por tus bundles y ajusta targets.txt con las rutas reales del contenedor.",
+  "requiresRestart": true
+}
