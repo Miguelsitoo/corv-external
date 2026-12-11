@@ -10,8 +10,9 @@
       platform-application  -> deja de ser una app de usuario normal (procesos/platform)
       no-sandbox            -> sin confinamiento de sandbox: /var/mobile/... legible
 
-  Si la firma que uses no admite estos permisos, el catálogo de contenedores y el de
-  ropa saldrán vacíos: es el comportamiento esperado, no un fallo de la app.
+  Si la firma que uses no admite estos permisos, la app sigue sirviendo: el acceso
+  se pide por la cadena de kernel de Kernel/ (kexploit + sandbox_escape), que no
+  necesita entitlements. Estos permisos son el atajo cuando ya hay TrollStore.
 -->
 <plist version="1.0">
 <dict>

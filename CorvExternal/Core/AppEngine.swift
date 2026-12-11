@@ -43,6 +43,9 @@ final class AppEngine: ObservableObject {
         projects = engine.projects
         snapshots = backups.snapshots()
         note("Corv External listo. Objetivo por defecto: \(selectedBundleID)")
+        // Sin contenedor visible no hay nada que parchear: se intenta el bypass
+        // de sandbox al arrancar, igual que hace la app de referencia.
+        if target == nil { startKernelEscape() }
     }
 
     // MARK: Catálogos
@@ -70,6 +73,43 @@ final class AppEngine: ObservableObject {
     }
 
     var target: AppContainer? { containers.first { $0.bundleID == selectedBundleID } }
+
+    // MARK: Bypass de sandbox (kernel)
+
+    @Published var kernelStatus: KernelStatus? = nil
+    @Published var kernelDiagnostic: String = ""
+    @Published var kernelBusy: Bool = false
+
+    var kernelSummary: String { KernelRunner.summary() }
+    var kernelSupported: Bool { KernelRunner.supported() }
+
+    /// Ejecuta kexploit + sandbox_escape para poder leer contenedores ajenos.
+    /// `force` reintenta aunque ya haya salido bien (o después de un fallo).
+    func startKernelEscape(force: Bool = false) {
+        guard !kernelBusy else { return }
+        if kernelStatus?.isOK == true && !force { return }
+
+        kernelBusy = true
+        kernelDiagnostic = "ejecutando cadena…"
+        note("kernel: \(KernelRunner.summary())")
+
+        Task {
+            let report = await KernelRunner.run()
+            self.kernelBusy = false
+            self.kernelStatus = report.status
+            self.kernelDiagnostic = report.diagnostic
+
+            if report.status.isOK {
+                note("kernel: escape OK · \(report.containers) contenedores visibles")
+                self.refreshContainers()
+                if self.target == nil {
+                    note("kernel: el acceso funciona pero Free Fire no aparece; revisa que esté instalado")
+                }
+            } else {
+                note("kernel: \(report.status.label) — \(report.diagnostic)")
+            }
+        }
+    }
 
     // MARK: Apply / Restore (las dos funciones clave)
 

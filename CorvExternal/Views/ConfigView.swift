@@ -37,6 +37,9 @@ struct ConfigContent: View {
                         .buttonStyle(.plain)
                     }
 
+                    CorvSectionHeader(text: "Acceso")
+                    kernelCard
+
                     CorvSectionHeader(text: "Objetivo")
                     targetPicker
 
@@ -70,6 +73,74 @@ struct ConfigContent: View {
         }
     }
 
+    // MARK: Acceso (bypass de sandbox)
+
+    private var kernelCard: some View {
+        CorvCard(title: "Acceso al sistema", systemImage: "cpu") {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(kernelColor)
+                        .frame(width: 7, height: 7)
+                    Text(kernelTitle)
+                        .font(Theme.headFont)
+                        .foregroundStyle(Theme.ink)
+                    Spacer(minLength: 0)
+                    if engine.kernelBusy {
+                        ProgressView().tint(Theme.ink).scaleEffect(0.8)
+                    } else {
+                        CorvBadge(text: engine.kernelStatus?.label ?? "sin ejecutar",
+                                  filled: engine.kernelStatus?.isOK == true)
+                    }
+                }
+
+                Text(engine.kernelSummary)
+                    .font(Theme.monoFont)
+                    .foregroundStyle(Theme.inkSoft)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+
+                Text(kernelMessage)
+                    .font(Theme.bodyFont)
+                    .foregroundStyle(Theme.inkSoft)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                HStack(spacing: 8) {
+                    Button(engine.kernelStatus?.isOK == true ? "Reejecutar" : "Ejecutar cadena") {
+                        engine.startKernelEscape(force: true)
+                    }
+                    .buttonStyle(CorvButtonStyle(kind: .secondary, compact: true))
+                    .disabled(engine.kernelBusy || !engine.kernelSupported || engine.kernelStatus == .retryNeeded)
+
+                    CorvBadge(text: engine.kernelSupported ? "soportado" : "sin offsets")
+                }
+            }
+        }
+    }
+
+    private var kernelColor: Color {
+        if engine.kernelBusy { return Theme.ink }
+        if engine.kernelStatus?.isOK == true { return Color(red: 0.20, green: 0.70, blue: 0.40) }
+        return engine.kernelStatus == nil ? Theme.inkFaint : Theme.accent
+    }
+
+    private var kernelTitle: String {
+        if engine.kernelBusy { return "Ejecutando…" }
+        guard let status = engine.kernelStatus else { return "Sin ejecutar" }
+        return status.isOK ? "Acceso activo" : "Sin acceso"
+    }
+
+    private var kernelMessage: String {
+        if engine.kernelBusy {
+            return "La cadena corre en segundo plano; la app sigue respondiendo."
+        }
+        guard let status = engine.kernelStatus else {
+            return "Necesario para leer com.dts.freefireth: kexploit + sandbox escape, sin jailbreak."
+        }
+        guard !engine.kernelDiagnostic.isEmpty else { return status.detail }
+        return "\(status.detail) · \(engine.kernelDiagnostic)"
+    }
+
     // MARK: Objetivo
 
     private var targetPicker: some View {
@@ -79,7 +150,7 @@ struct ConfigContent: View {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Theme.accent)
-                    Text("No se ven contenedores. Instala la app con acceso de fichero (TrollStore) para que el sistema deje leerlos.")
+                    Text("No se ven contenedores. Ejecuta la cadena de acceso o instala la app con acceso de fichero (TrollStore).")
                         .font(Theme.bodyFont)
                         .foregroundStyle(Theme.accent)
                         .fixedSize(horizontal: false, vertical: true)

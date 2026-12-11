@@ -22,6 +22,12 @@ struct FeaturesView: View {
 
     private var modules: [FeatureItem] {
         [
+            FeatureItem(id: "core.kernel", title: "Acceso al contenedor",
+                        subtitle: engine.kernelStatus?.isOK == true
+                            ? "Cadena activa: lectura fuera del sandbox"
+                            : "kexploit + sandbox escape · iOS 17 – 26.0.x",
+                        icon: "cpu", ready: engine.kernelStatus?.isOK == true,
+                        badge: engine.kernelStatus?.label),
             FeatureItem(id: "core.apply", title: "Aplicar parche",
                         subtitle: "Escribe las reglas del paquete en el contenedor objetivo",
                         icon: "arrow.down.doc.fill", ready: true,
@@ -141,6 +147,19 @@ struct FeaturesView: View {
                 .disabled(engine.busy != nil)
             }
 
+            if engine.target == nil {
+                // Sin contenedor visible la app no sirve de nada: el acceso se
+                // pide aquí mismo, no escondido en Settings.
+                Button {
+                    engine.startKernelEscape(force: true)
+                } label: {
+                    Label(engine.kernelBusy ? "Cadena en curso…" : "Activar acceso",
+                          systemImage: "cpu")
+                }
+                .buttonStyle(WhitePillStyle(filled: false))
+                .disabled(engine.kernelBusy || !engine.kernelSupported || engine.kernelStatus == .retryNeeded)
+            }
+
             if let busy = engine.busy {
                 HStack(spacing: 8) {
                     ProgressView()
@@ -170,11 +189,16 @@ struct FeaturesView: View {
 
     private var statusPill: some View {
         let ok = engine.target != nil
+        let busy = engine.kernelBusy
+        let text: String = ok ? "listo" : (busy ? "kernel…" : "sin acceso")
+        let tint: Color = ok
+            ? Color(red: 0.20, green: 0.78, blue: 0.44)
+            : (busy ? Color.white.opacity(0.75) : Theme.accent)
         return HStack(spacing: 5) {
             Circle()
-                .fill(ok ? Color(red: 0.20, green: 0.78, blue: 0.44) : Theme.accent)
+                .fill(tint)
                 .frame(width: 6, height: 6)
-            Text(ok ? "listo" : "sin acceso")
+            Text(text)
                 .font(.system(size: 10, weight: .bold, design: .rounded))
                 .foregroundStyle(.white)
         }

@@ -11,9 +11,14 @@
 //      FileManager.containerURL(forSecurityApplicationGroupIdentifier:)  (+ barrido de
 //      /private/var/mobile/Containers/Shared/AppGroup/* con el mismo metadata plist)
 //
-//  Esto sólo devuelve datos si la app corre con acceso de fichero fuera de su sandbox
-//  (instalación tipo TrollStore: platform-application / no-sandbox). En el App Store normal
-//  el sistema devuelve vacío o permiso denegado: no es un fallo de este código.
+//  Esto sólo devuelve datos si el proceso tiene acceso de fichero fuera de su
+//  sandbox. Hay dos caminos, y la app intenta el primero sola:
+//   1. Cadena de kernel (Kernel/CorvKernel.m): kexploit + sandbox_escape sobre el
+//      propio proceso. Funciona en un iPhone sin jailbreak dentro de la tabla de
+//      offsets (iOS 17.0 – 26.0.x).
+//   2. Instalación tipo TrollStore (platform-application / no-sandbox).
+//  Sin ninguno de los dos el sistema devuelve vacío o permiso denegado: no es un
+//  fallo de este código.
 //
 import Foundation
 
@@ -46,7 +51,7 @@ enum ContainerError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noPermission(let p): return "Sin permiso para leer \(p). Instala con TrollStore (platform-application)."
+        case .noPermission(let p): return "Sin permiso para leer \(p). Ejecuta la cadena de acceso en Settings (o instala con TrollStore)."
         case .notFound(let id):    return "No existe el contenedor de \(id)."
         }
     }

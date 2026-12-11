@@ -45,6 +45,35 @@ Eso **solo devuelve datos si la app corre fuera de su sandbox**: instalación ti
 código. Las mismas cadenas que usa la referencia (`libsystem_containermanager`,
 `/var/mobile/Containers/Data/Application`, `MCMMetadataIdentifier`) están en nuestro código.
 
+### 2.1 Cadena de kernel — sin jailbreak (lo que hace 3106 de verdad)
+
+Los entitlements de arriba son el camino de TrollStore. La referencia **3106** no los usa:
+arranca un **kernel exploit** (familia DarkSword) y desde ahí reescribe las extensiones del
+sandbox de su propio proceso. Corv External replica ese camino en `Kernel/`:
+
+| paso | fichero | qué hace |
+|------|---------|----------|
+| 1 | `Kernel/kexploit/offsets.m` | tabla de offsets por versión y familia de CPU (iOS 17.0 – 26.0.x) |
+| 2 | `Kernel/kexploit/kexploit_opa334.m` | carrera `mach_vm_map(VM_FLAGS_OVERWRITE)` contra `pwritev/preadv` sobre memoria contigua de IOSurface (`PurpleGfxMem`): corrompe el PCB de un socket ICMPv6 y deja kread/kwrite |
+| 3 | `Kernel/kexploit/krw.m` + `kutils.m` | primitivas de lectura/escritura y recorrido de `proc` / `task` / `ucred` |
+| 4 | `Kernel/sandbox_escape.m` | `proc_ro → ucred → cr_label → sandbox → ext_set`: reescribe las extensiones a `/` y la clase a `com.apple.app-sandbox.read-write` |
+| 5 | `Kernel/CorvKernel.m` | orquesta todo en un pthread y verifica abriendo `.../Data/Application` |
+
+Diferencias con el port público (34306/FilzaJailedDS), que es de donde sale el código:
+
+* Los `exit(EXIT_FAILURE)` y los `*(int *)1 = 0` del port están sustituidos por
+  `corv_kexec_fail()` (`Kernel/CorvKernelAbort.m`): apunta el código y la línea, suelta
+  `free_thread` y hace `pthread_exit` **sólo** en el hilo del exploit. La app no se cierra.
+* `offsets_init()` devuelve `-1` fuera de la tabla en vez de abortar el proceso.
+* Se rechaza antes de empezar en **A10 + iOS 17** (ahí la cadena se cuelga, igual que en 3106)
+  y fuera de iOS 17.0 – 26.0.x.
+
+Estado en la app: **Settings → Acceso** y la píldora del panel de Features. El intento se lanza
+solo al arrancar si no hay contenedor visible, y se puede repetir a mano.
+
+Límite real: los offsets públicos llegan hasta **26.0.x** y no cubren iOS 16.x. Para 26.1+ o 16.x
+hacen falta offsets propios (los que 3106 lleva privados).
+
 ---
 
 ## 3. Apply y Restore originals

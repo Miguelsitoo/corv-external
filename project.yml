@@ -52,6 +52,20 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         SUPPORTS_MACCATALYST: "NO"
         GENERATE_INFOPLIST_FILE: "NO"
+        # El bypass vive en C/ObjC (Kernel/): Swift lo ve sólo por este header.
+        SWIFT_OBJC_BRIDGING_HEADER: CorvExternal/CorvExternal-Bridging-Header.h
+        HEADER_SEARCH_PATHS:
+          - $(inherited)
+          - $(SRCROOT)/CorvExternal/Kernel
+          - $(SRCROOT)/CorvExternal/Kernel/kexploit
+        # IOSurface.framework es privado: el .tbd está en PrivateFrameworks y hay
+        # que decírselo al enlazador de forma explícita.
+        FRAMEWORK_SEARCH_PATHS:
+          - $(inherited)
+          - $(SDKROOT)/System/Library/PrivateFrameworks
+        CLANG_ENABLE_OBJC_ARC: "YES"
+    dependencies:
+      - sdk: IOSurface.framework
 
 # esquema compartido (lo que usa xcodebuild -scheme en el CI y en el script local)
 schemes:
