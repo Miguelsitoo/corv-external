@@ -131,6 +131,8 @@ struct KernelReport: Equatable {
     let summary: String
     let backend: String
     let containers: Int
+    /// Ruta directa al contenedor del objetivo cuando el acceso vino por lookup.
+    let hintPath: String
 }
 
 enum KernelRunner {
@@ -150,6 +152,11 @@ enum KernelRunner {
         String(cString: corv_kernel_app_group())
     }
 
+    /// Ruta directa al contenedor del objetivo (lookup) o "—".
+    static func hintPath() -> String {
+        String(cString: corv_kernel_hint_path())
+    }
+
     /// Ejecuta el intento en una cola global (nunca en el hilo de UI ni en el
     /// pool cooperativo de Swift) y espera el reporte.
     static func run() async -> KernelReport {
@@ -162,7 +169,8 @@ enum KernelRunner {
                     diagnostic: String(cString: corv_kernel_diagnostic()),
                     summary: String(cString: corv_kernel_device_summary()),
                     backend: String(cString: corv_kernel_backend()),
-                    containers: Int(corv_kernel_container_count())
+                    containers: Int(corv_kernel_container_count()),
+                    hintPath: String(cString: corv_kernel_hint_path())
                 )
                 continuation.resume(returning: report)
             }

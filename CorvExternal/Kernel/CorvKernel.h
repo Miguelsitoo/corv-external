@@ -8,7 +8,9 @@
 //                     iOS 26.0 – 26.6.1. Sin entitlements.
 //    2. worse_query — App Group propio + symlink de Library/Caches.
 //                     iOS 26.0 – 26.7.2 / 27.0 – 27.2, requiere App Group firmado.
-//    3. darksword   — kexploit (kread/kwrite) + sandbox_escape.
+//    3. lookup      — class 2 por bundle id + container_object_sandbox_extension_activate.
+//                     iOS 26.x; en un móvil sin entitlement sólo devuelve lo propio.
+//    4. darksword   — kexploit (kread/kwrite) + sandbox_escape.
 //                     Sólo iOS 17.0 – 26.0.x por tabla de offsets.
 //
 //  Qué NO hace: no lanza procesos auxiliares ni toca el contenedor de Free Fire.
@@ -55,11 +57,15 @@ int corv_kernel_status(void);
 /// 1 si esta versión tiene algún backend posible (MCM o tabla de offsets).
 int corv_kernel_supported(void);
 
-/// "bad_query" | "worse_query" | "darksword" | "sandbox" | "—"
+/// "bad_query" | "worse_query" | "lookup" | "darksword" | "sandbox" | "—"
 const char *corv_kernel_backend(void);
 
 /// App Group firmado (lo que pelea worse_query) o "—".
 const char *corv_kernel_app_group(void);
+
+/// Ruta directa al contenedor del objetivo cuando el acceso vino por lookup
+/// (sin listar el árbol entero). "—" si el acceso fue por extensión de árbol.
+const char *corv_kernel_hint_path(void);
 
 /// Entradas visibles en .../Containers/Data/Application (-1 si no se pudo abrir).
 int corv_kernel_container_count(void);

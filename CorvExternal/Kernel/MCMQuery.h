@@ -48,11 +48,21 @@ int corv_mcm_escape(void);
 /// Último resultado de corv_mcm_escape() (CORV_MCM_OK antes del primer intento).
 int corv_mcm_status(void);
 
-/// "bad_query" | "worse_query" | "—"
+/// "bad_query" | "worse_query" | "lookup" | "—"
 const char *corv_mcm_backend(void);
 
 /// App Group firmado (para worse_query) o "—" si no hay ninguno.
 const char *corv_mcm_group_name(void);
+
+/// Busca el contenedor de `identifier` (class 2), consume/activa su extensión y
+/// deja la ruta real en corv_mcm_lookup_path(). Es el tercer vector de 3106.
+int corv_mcm_lookup_app(const char *identifier);
+
+/// Ruta del último contenedor abierto por lookup ("—" si no hay).
+const char *corv_mcm_lookup_path(void);
+
+/// 1 si la ruta del lookup está abierta de verdad (acceso efectivo).
+int corv_mcm_target_ready(void);
 
 /// Texto del último intento (estrategia ganadora, errno, mensaje del daemon).
 const char *corv_mcm_diagnostic(void);

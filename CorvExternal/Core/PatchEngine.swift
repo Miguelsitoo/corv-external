@@ -35,9 +35,10 @@ final class PatchEngine {
     // MARK: Apply
 
     @discardableResult
-    func apply(_ pkg: PatchPackage, bundleID: String? = nil, log: (String) -> Void) throws -> AppliedProject {
+    func apply(_ pkg: PatchPackage, bundleID: String? = nil, hint: String? = nil,
+               log: (String) -> Void) throws -> AppliedProject {
         let target = bundleID ?? pkg.targetBundleID
-        let container = try locator.container(for: target)
+        let container = try locator.container(for: target, hint: hint)
         log("objetivo: \(container.displayName)  [\(container.bundleID)]")
         log("contenedor: \(container.dataURL.path)")
 
@@ -117,8 +118,9 @@ final class PatchEngine {
     // MARK: Restore originals
 
     @discardableResult
-    func restore(project: AppliedProject, log: (String) -> Void) throws -> Int {
-        let container = try locator.container(for: project.bundleID)
+    func restore(project: AppliedProject, hint: String? = nil,
+                 log: (String) -> Void) throws -> Int {
+        let container = try locator.container(for: project.bundleID, hint: hint)
         guard let snap = backups.snapshots(bundleID: project.bundleID).first(where: { $0.id == project.snapshotID }) else {
             throw PatchPackageError.badManifest("no encuentro la instantánea \(project.snapshotID)")
         }

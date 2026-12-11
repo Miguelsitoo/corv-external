@@ -76,7 +76,9 @@ struct ContainerLocator {
     // MARK: Catálogo
 
     /// Todas las apps con contenedor de datos visible (ordenadas por nombre visible).
-    func catalog() throws -> [AppContainer] {
+    /// `hint` es la ruta directa que devuelve el backend "lookup": se añade aunque
+    /// el árbol .../Data/Application no se pueda listar.
+    func catalog(hint: String? = nil) throws -> [AppContainer] {
         var byBundle: [String: AppContainer] = [:]
         let bundles = bundleIndex()
 
@@ -95,13 +97,27 @@ struct ContainerLocator {
                 )
             }
         }
+
+        if let hint, hint.hasPrefix("/") {
+            let dataURL = URL(fileURLWithPath: hint, isDirectory: true)
+            if let bundleID = bundleID(ofContainer: dataURL) {
+                byBundle[bundleID] = AppContainer(
+                    id: dataURL.lastPathComponent,
+                    bundleID: bundleID,
+                    dataURL: dataURL,
+                    bundleURL: bundles[bundleID],
+                    groupURLs: groupURLs(for: bundleID)
+                )
+            }
+        }
+
         return byBundle.values.sorted {
             $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
         }
     }
 
-    func container(for bundleID: String) throws -> AppContainer {
-        if let hit = try catalog().first(where: { $0.bundleID == bundleID }) { return hit }
+    func container(for bundleID: String, hint: String? = nil) throws -> AppContainer {
+        if let hit = try catalog(hint: hint).first(where: { $0.bundleID == bundleID }) { return hit }
         throw ContainerError.notFound(bundleID)
     }
 

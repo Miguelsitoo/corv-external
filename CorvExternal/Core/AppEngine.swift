@@ -52,7 +52,7 @@ final class AppEngine: ObservableObject {
 
     func refreshContainers() {
         do {
-            containers = try locator.catalog()
+            containers = try locator.catalog(hint: kernelHint.isEmpty ? nil : kernelHint)
             note("contenedores detectados: \(containers.count)")
             if !containers.isEmpty, !containers.contains(where: { $0.bundleID == selectedBundleID }) {
                 selectedBundleID = containers[0].bundleID
@@ -80,6 +80,8 @@ final class AppEngine: ObservableObject {
     @Published var kernelDiagnostic: String = ""
     @Published var kernelBackend: String = "—"
     @Published var kernelBusy: Bool = false
+    /// Ruta directa al contenedor del objetivo cuando el backend fue "lookup".
+    @Published var kernelHint: String = ""
 
     var kernelSummary: String { KernelRunner.summary() }
     var kernelSupported: Bool { KernelRunner.supported() }
@@ -101,6 +103,7 @@ final class AppEngine: ObservableObject {
             self.kernelStatus = report.status
             self.kernelDiagnostic = report.diagnostic
             self.kernelBackend = report.backend
+            self.kernelHint = report.hintPath.hasPrefix("/") ? report.hintPath : ""
 
             if report.status.isOK {
                 note("acceso: \(report.backend) OK · \(report.containers) contenedores visibles")
@@ -119,7 +122,8 @@ final class AppEngine: ObservableObject {
     func apply(_ pkg: PatchPackage) {
         busy = "Aplicando \(pkg.name)…"
         do {
-            let project = try engine.apply(pkg, bundleID: selectedBundleID) { [weak self] line in
+            let project = try engine.apply(pkg, bundleID: selectedBundleID,
+                                           hint: kernelHint.isEmpty ? nil : kernelHint) { [weak self] line in
                 Task { @MainActor in self?.note(line) }
             }
             projects = engine.projects
@@ -147,7 +151,8 @@ final class AppEngine: ObservableObject {
     func restore(project: AppliedProject) {
         busy = "Restaurando \(project.name)…"
         do {
-            let n = try engine.restore(project: project) { [weak self] line in
+            let n = try engine.restore(project: project,
+                                       hint: kernelHint.isEmpty ? nil : kernelHint) { [weak self] line in
                 Task { @MainActor in self?.note(line) }
             }
             projects = engine.projects
@@ -163,6 +168,11 @@ final class AppEngine: ObservableObject {
     func restoreAll() {
         for p in projects where p.active { restore(project: p) }
     }
+
+    // MARK: Hint de contenedor (lookup)
+
+    /// Ruta directa que devolvió el backend "lookup", o nil si el acceso fue por árbol.
+    var containerHint: String? { kernelHint.isEmpty ? nil : kernelHint }
 
     // MARK: Importaciones (esquema corvexternal:// y Archivos)
 

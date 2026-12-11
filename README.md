@@ -38,18 +38,52 @@ La app de referencia lo hace así, y Corv External lo replica punto por punto:
    `containerURLForSecurityApplicationGroupIdentifier:`.
 4. A partir de ahí trabaja sobre `Documents/`, `Library/Preferences/`, `Library/Caches/`, `tmp/`.
 
-Eso **solo devuelve datos si la app corre fuera de su sandbox**: instalación tipo
-**TrollStore** (`platform-application` + `com.apple.private.security.no-sandbox`, ver
-`CorvExternal.entitlements`) o firma con `ldid` metiendo esos permisos. En un sideload normal
-(AltStore/Sideloadly) el sistema responde vacío o «permiso denegado»: es el entorno, no el
-código. Las mismas cadenas que usa la referencia (`libsystem_containermanager`,
-`/var/mobile/Containers/Data/Application`, `MCMMetadataIdentifier`) están en nuestro código.
+Eso **solo devuelve datos si la app tiene una extensión de sandbox para esos arboles**. Corv
+External levanta esa extensión con tres backends, en el mismo orden que la referencia 3106:
 
-### 2.1 Cadena de kernel — sin jailbreak (lo que hace 3106 de verdad)
+### 2.1 Backends de acceso (sin jailbreak)
 
-Los entitlements de arriba son el camino de TrollStore. La referencia **3106** no los usa:
-arranca un **kernel exploit** (familia DarkSword) y desde ahí reescribe las extensiones del
-sandbox de su propio proceso. Corv External replica ese camino en `Kernel/`:
+| orden | backend | fichero | rango | qué necesita |
+|-------|---------|---------|-------|--------------|
+| 1 | `bad_query` | `Kernel/MCMQuery.m` | iOS 26.0 – 26.6.1 | nada (sin entitlements) |
+| 2 | `worse_query` | `Kernel/MCMQuery.m` | iOS 26.0 – 26.7.2 / 27.0 – 27.2 | un App Group firmado |
+| 3 | `lookup` | `Kernel/MCMQuery.m` | iOS 26.x | nada (sin entitlement sólo da el contenedor propio) |
+| 4 | `darksword` | `Kernel/` (kexploit + sandbox_escape) | iOS 17.0 – 26.0.x | nada, pero tabla de offsets |
+
+**bad_query** es el vector real de 3106 y el que funciona en un móvil de usuario normal
+(GBox/Sideloadly, sin jailbreak y sin entitlements):
+
+1. `dlopen("/usr/lib/system/libsystem_containermanager.dylib")` y `dlsym` de la SPI
+   `container_query_*` (no se enlaza en compilación: si falta un símbolo, se reporta y la app
+   sigue viva).
+2. `container_query_create()` · `container_query_set_class(q, 13)` (SystemDataContainer) ·
+   `container_query_set_group_identifiers(q, "systemgroup.com.apple.mobilegestaltcache")`.
+3. `container_query_operation_set_flags(q, 0x0000008000000000)` (read-write).
+4. `container_query_operation_set_part(q, 3)` (Library/Caches) y
+   `container_query_operation_set_part_domain(q, "../../../../../../../.." + ruta)`:
+   ocho saltos desde `<AppGroup>/Library/Caches` caen en `/`, y el daemon firma la extensión
+   para la ruta pedida sin validar la salida del contenedor.
+5. `container_query_get_single_result()` → `container_copy_sandbox_token()` →
+   `sandbox_extension_consume()`. El handle se queda vivo todo el proceso.
+
+Las variantes (9 saltos, bit 40, identificador como array) están en la matriz de intentos por si
+una combinación concreta cambia entre builds. El error del daemon se lee con
+`container_query_get_last_error` y se muestra tal cual en Settings.
+
+**worse_query** es el sucesor para 26.7+ cuando el binario lleva App Group: clase 7, part 3 y
+`Library/Caches` sustituido por un symlink a la ruta objetivo (el daemon resuelve el symlink y
+firma el destino). El symlink se restaura pase lo que pase.
+
+**lookup** es el tercer vector de 3106: `container_query_set_class(q, 2)` +
+`container_query_set_identifiers(q, bundle_id)`, y sobre el objeto resultante
+`container_object_copy` + `container_object_sandbox_extension_activate` (y `get_path` para
+saber la ruta). Sin el entitlement `com.apple.private.security.container-manager` el daemon
+sólo devuelve el contenedor propio; cuando la comprobación falta, da el del juego y la app lo
+usa como ruta directa (Settings muestra el backend `lookup` y la ruta).
+
+**darksword** es la cadena de kernel (kexploit + `sandbox_escape`) que ya venía en el proyecto.
+Sólo se ejecuta si el sistema está dentro de su tabla de offsets (17.0 – 26.0.x): en 26.1+ se
+niega antes de tocarla, porque correrla fuera de tabla deja el dispositivo inestable.
 
 | paso | fichero | qué hace |
 |------|---------|----------|
@@ -68,11 +102,15 @@ Diferencias con el port público (34306/FilzaJailedDS), que es de donde sale el 
 * Se rechaza antes de empezar en **A10 + iOS 17** (ahí la cadena se cuelga, igual que en 3106)
   y fuera de iOS 17.0 – 26.0.x.
 
-Estado en la app: **Settings → Acceso** y la píldora del panel de Features. El intento se lanza
-solo al arrancar si no hay contenedor visible, y se puede repetir a mano.
+Estado en la app: **Settings → Acceso al sistema** muestra `BACKEND`, `APP GROUP`, el error del
+daemon y el número de contenedores visibles. El intento se lanza solo al arrancar si no hay
+contenedor visible, y se puede repetir a mano (MCM es repetible; la cadena de kernel no: en ese
+caso exige cerrar y abrir la app).
 
-Límite real: los offsets públicos llegan hasta **26.0.x** y no cubren iOS 16.x. Para 26.1+ o 16.x
-hacen falta offsets propios (los que 3106 lleva privados).
+Los entitlements de TrollStore (`CorvExternal.entitlements`) siguen en el repo como atajo
+opcional, pero **no se embeben en el .ipa**: GBox re-firma con su perfil y un
+`platform-application` heredado puede hacer que AMFI rechace el arranque. El bypass no los
+necesita.
 
 ---
 
@@ -174,8 +212,10 @@ xcodegen generate                 # usa project.yml
 bash Scripts/build_unsigned_ipa.sh
 ```
 
-**Instalar**: TrollStore (arrastra el `.ipa`), o `ldid -SCorvExternal/CorvExternal.entitlements`
-sobre el binario y volver a empaquetar si necesitas firmar los permisos a mano.
+**Instalar**: importá el `.ipa` en **GBox** (o Scarlet/AltStore) y firmalo con tu certificado.
+No hace falta jailbreak ni TrollStore: el acceso lo da `bad_query` en tiempo de ejecución. Si
+usás TrollStore, podés firmar además con `CorvExternal.entitlements` (`ldid -S…`) para que el
+sandbox quede abierto sin ejecutar ningún vector.
 
 ---
 
@@ -202,7 +242,7 @@ CorvExternal/
       ZipReader.swift            ZIP sin dependencias (stored + deflate)
       AppEngine.swift            estado global
     Info.plist                   UTI .corvpatch/.corvcfg, UIFileSharingEnabled
-    CorvExternal.entitlements    platform-application + no-sandbox (el bypass)
+    CorvExternal.entitlements    platform-application + no-sandbox (atajo TrollStore, no se embebe)
   project.yml                    definición XcodeGen
   Scripts/build_unsigned_ipa.sh  xcodebuild sin firma + empaquetado
   .github/workflows/build-ipa.yml

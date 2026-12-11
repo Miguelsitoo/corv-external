@@ -116,6 +116,10 @@ const char *corv_kernel_app_group(void) {
     return corv_mcm_group_name();
 }
 
+const char *corv_kernel_hint_path(void) {
+    return corv_mcm_lookup_path();
+}
+
 const char *corv_kernel_device_summary(void) {
     if (g_summary[0] == '\0') corv_build_summary();
     return g_summary;
@@ -240,12 +244,13 @@ int corv_kernel_escape(void) {
         //    repetir sin reiniciar la app.
         int mcm = corv_mcm_escape();
         int visible = corv_kernel_container_count();
+        int direct = corv_mcm_target_ready();
 
-        if (mcm == CORV_MCM_OK && visible > 0) {
+        if (mcm == CORV_MCM_OK && (visible > 0 || direct)) {
             snprintf(g_backend, sizeof(g_backend), "%s", corv_mcm_backend());
             result = CORV_KERNEL_OK;
         } else if (mcm == CORV_MCM_OK) {
-            // La extensión se consumió pero el árbol sigue vacío: se intenta kernel.
+            // La extensión se consumió pero ni el árbol ni la ruta directa abren.
             result = CORV_KERNEL_ERR_MCM_FS;
         } else {
             result = mcm;
@@ -274,9 +279,14 @@ int corv_kernel_escape(void) {
     int shown = corv_kernel_container_count();
     switch (result) {
         case CORV_KERNEL_OK:
-            snprintf(g_diag, sizeof(g_diag),
-                     "%s · %d contenedores visibles",
-                     g_backend, shown < 0 ? 0 : shown);
+            if (shown > 0) {
+                snprintf(g_diag, sizeof(g_diag),
+                         "%s · %d contenedores visibles", g_backend, shown);
+            } else {
+                snprintf(g_diag, sizeof(g_diag),
+                         "%s · contenedor directo %s", g_backend,
+                         corv_mcm_lookup_path());
+            }
             break;
         case CORV_KERNEL_ERR_OS:
             snprintf(g_diag, sizeof(g_diag),
