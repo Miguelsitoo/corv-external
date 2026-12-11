@@ -232,12 +232,15 @@ final class AlokTextureCache {
     private init() {}
 
     func original(_ key: String) -> UIImage? {
+        // Las claves de material pueden llevar sufijo propio ("kacamata.lens"):
+        // el archivo real es el de la textura base.
+        let lookup = key.split(separator: ".").first.map(String.init) ?? key
         lock.lock(); defer { lock.unlock() }
-        if let hit = originals[key] { return hit }
+        if let hit = originals[lookup] { return hit }
         for ext in ["jpg", "png"] {
-            if let url = Bundle.main.url(forResource: key, withExtension: ext),
+            if let url = Bundle.main.url(forResource: lookup, withExtension: ext),
                let img = UIImage(contentsOfFile: url.path) {
-                originals[key] = img
+                originals[lookup] = img
                 return img
             }
         }

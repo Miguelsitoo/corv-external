@@ -141,8 +141,40 @@ final class AlokRig {
 
     // MARK: Construcción
 
+    private static func backdropImage() -> UIImage? {
+        let size = CGSize(width: 16, height: 256)
+        let top = UIColor(red: 0.105, green: 0.115, blue: 0.155, alpha: 1)
+        let bottom = UIColor(red: 0.028, green: 0.028, blue: 0.038, alpha: 1)
+        return UIGraphicsImageRenderer(size: size).image { ctx in
+            let colors = [top.cgColor, bottom.cgColor] as CFArray
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                         colors: colors,
+                                         locations: [0, 1]) {
+                ctx.cgContext.drawLinearGradient(gradient,
+                                                 start: .zero,
+                                                 end: CGPoint(x: 0, y: size.height),
+                                                 options: [])
+            }
+        }
+    }
+
     private func buildEnvironment() {
         scene.rootNode.addChildNode(character)
+
+        // Fondo propio del visor: si SceneKit no dibuja, el hueco de la tarjeta
+        // se ve como el degradado de SwiftUI; con este plano, un render vivo se
+        // nota al instante (y el personaje gana contraste).
+        if let backdrop = AlokRig.backdropImage() {
+            let plane = SCNPlane(width: 9, height: 9)
+            let mat = SCNMaterial()
+            mat.lightingModel = .constant
+            mat.diffuse.contents = backdrop
+            mat.isDoubleSided = true
+            plane.firstMaterial = mat
+            let node = SCNNode(geometry: plane)
+            node.position = SCNVector3(0, 1.05, -1.9)
+            scene.rootNode.addChildNode(node)
+        }
 
         let floorGeo = SCNCylinder(radius: 0.86, height: 0.016)
         floorGeo.radialSegmentCount = 72

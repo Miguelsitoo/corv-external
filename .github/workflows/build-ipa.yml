@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
@@ -48,10 +48,14 @@ jobs:
       - name: Empaquetar .ipa sin firmar
         run: |
           APP=build/DerivedData/Build/Products/Release-iphoneos/CorvExternal.app
+          rm -rf build/ipa
           mkdir -p build/ipa/Payload
           cp -R "$APP" build/ipa/Payload/
-          ldid -SCorvExternal/CorvExternal.entitlements build/ipa/Payload/CorvExternal.app/CorvExternal || true
+          # sin firma ni entitlements: GBox re-firma al instalar. Embeber
+          # platform-application/no-sandbox puede hacer que AMFI rechace el
+          # arranque en un móvil sin jailbreak.
           ( cd build/ipa && zip -qry ../../CorvExternal-unsigned.ipa Payload )
+          unzip -l CorvExternal-unsigned.ipa | grep -E "alok.corvmesh|CorvExternal$" || true
 
       - uses: actions/upload-artifact@v4
         with:

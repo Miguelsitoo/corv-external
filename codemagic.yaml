@@ -68,22 +68,21 @@ workflows:
         script: |
           set -e
           APP="build/DerivedData/Build/Products/Release-iphoneos/$APP_NAME.app"
-          ENT="CorvExternal/CorvExternal.entitlements"
           rm -rf build/ipa
           mkdir -p build/ipa/Payload
           cp -R "$APP" build/ipa/Payload/
-          # Firma ad-hoc con los entitlements del bypass (platform-application + no-sandbox).
-          # Se usa `codesign`, que viene con macOS, para no depender de que brew instale ldid.
-          codesign --force --sign - --timestamp=none --entitlements "$ENT" "build/ipa/Payload/$APP_NAME.app" \
-            || echo "aviso: la firma ad-hoc falló; la .ipa sale sin entitlements (se pueden poner al firmar en GBox)"
-          # y si ldid está, se re-firma el binario con el mismo fichero (TrollStore lo prefiere)
-          if command -v ldid >/dev/null 2>&1; then
-            ldid -S"$ENT" "build/ipa/Payload/$APP_NAME.app/$APP_NAME" || true
+          # Se entrega SIN firma y SIN entitlements privilegiados a propósito:
+          # GBox re-firma el .ipa con su certificado y su perfil. Si el binario ya
+          # llevara platform-application / no-sandbox de otra firma, AMFI puede
+          # rechazarlo al abrir («invalid entitlements») y la app no arranca.
+          # El acceso a contenedores lo da bad_query (Kernel/MCMQuery.m), que no
+          # necesita ningún entitlement.
+          echo "binario sin firmar; GBox lo firma al instalar"
+          if [ -f CorvExternal/CorvExternal.entitlements ]; then
+            echo "aviso: CorvExternal.entitlements queda para TrollStore/ldid manual, no se embebe aquí"
           fi
-          echo "===== entitlements embebidos ====="
-          codesign -d --entitlements :- "build/ipa/Payload/$APP_NAME.app" 2>&1 || true
-          echo "=================================="
           ( cd build/ipa && zip -qry ../../CorvExternal-unsigned.ipa Payload )
           ls -lh CorvExternal-unsigned.ipa
+          unzip -l CorvExternal-unsigned.ipa | grep -E "alok.corvmesh|CorvExternal$|Info.plist" || true
     artifacts:
       - CorvExternal-unsigned.ipa
