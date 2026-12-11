@@ -1,6 +1,10 @@
 //
-//  ConfigView.swift — apartado 4: Config
-//  Objetivo, rutas del contenedor, paquetes, Apply / Restore, Backup Center, ajustes y log.
+//  ConfigView.swift — apartado 4: Settings
+//
+//  Objetivo, rutas del contenedor, paquetes, respaldos, preferencias y registro.
+//  Las acciones son las mismas de siempre (aplicar, restaurar, exportar); lo que
+//  cambia es la organización: bloques con rótulo, filas uniformes y nada de botones
+//  sueltos sin jerarquía.
 //
 import SwiftUI
 import UniformTypeIdentifiers
@@ -18,34 +22,51 @@ struct ConfigContent: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: Theme.gutter) {
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 16) {
+                    CorvScreenHeader(overline: "Corv External", title: "Settings",
+                                     subtitle: "Objetivo, archivos y preferencias") {
+                        Button { engine.refreshContainers() } label: {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(Theme.ink)
+                                .frame(width: 42, height: 42)
+                                .background(Circle().fill(Theme.surface))
+                                .overlay(Circle().stroke(Theme.hairline, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    CorvSectionHeader(text: "Objetivo")
                     targetPicker
+
+                    CorvSectionHeader(text: "Contenedor")
                     containerPaths
+
+                    CorvSectionHeader(text: "Parches", trailing: "\(engine.packages.count)")
                     patchSection
+
+                    CorvSectionHeader(text: "Respaldos", trailing: "\(engine.snapshots.count)")
                     backupCenter
+
+                    CorvSectionHeader(text: "Preferencias")
                     preferences
+
+                    CorvSectionHeader(text: "Registro")
                     logSection
                 }
-                .padding(Theme.gutter)
+                .padding(.horizontal, Theme.gutter)
+                .padding(.top, 8)
+                .padding(.bottom, 96)
             }
-            .background(Theme.surfaceAlt.ignoresSafeArea())
+            .background(CorvScreenBackground())
             .navigationTitle("")
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text("Config").font(Theme.titleFont).foregroundStyle(Theme.ink)
-                }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button { engine.refreshContainers() } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.data, .zip],
                           allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { urls.forEach { engine.importPatch(from: $0) } }
             }
-            .sheet(isPresented: $showingLog) { LogSheet() .environmentObject(engine) }
+            .sheet(isPresented: $showingLog) { LogSheet().environmentObject(engine) }
         }
     }
 
@@ -54,8 +75,15 @@ struct ConfigContent: View {
     private var targetPicker: some View {
         CorvCard(title: "App objetivo", systemImage: "app.dashed") {
             if engine.containers.isEmpty {
-                Text("No se ven contenedores. Instala esta app con acceso de fichero (TrollStore) para que el sistema deje leerlos.")
-                    .font(Theme.bodyFont).foregroundStyle(Theme.accent)
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                    Text("No se ven contenedores. Instala la app con acceso de fichero (TrollStore) para que el sistema deje leerlos.")
+                        .font(Theme.bodyFont)
+                        .foregroundStyle(Theme.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             } else {
                 Picker("App", selection: $engine.selectedBundleID) {
                     ForEach(engine.containers) { c in
@@ -68,92 +96,117 @@ struct ConfigContent: View {
         }
     }
 
+    // MARK: Rutas
+
     private var containerPaths: some View {
         CorvCard(title: "Rutas", systemImage: "folder") {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 9) {
                 if let t = engine.target {
                     pathLine("Documents", t.documentsURL.path)
+                    Rectangle().fill(Theme.hairline).frame(height: 1)
                     pathLine("Library", t.libraryURL.path)
+                    Rectangle().fill(Theme.hairline).frame(height: 1)
                     pathLine("Preferences", t.preferencesURL.path)
+                    Rectangle().fill(Theme.hairline).frame(height: 1)
                     pathLine("Caches", t.cachesURL.path)
                 } else {
-                    Text("—").font(Theme.monoFont).foregroundStyle(Theme.inkSoft)
+                    Text("Sin contenedor seleccionado")
+                        .font(Theme.bodyFont)
+                        .foregroundStyle(Theme.inkFaint)
                 }
             }
         }
     }
 
     private func pathLine(_ label: String, _ value: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Text(label).font(Theme.headFont).foregroundStyle(Theme.ink).frame(width: 86, alignment: .leading)
-            Text(value).font(Theme.monoFont).foregroundStyle(Theme.inkSoft).textSelection(.enabled)
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label.uppercased())
+                .font(.system(size: 9, weight: .bold, design: .rounded))
+                .tracking(0.8)
+                .foregroundStyle(Theme.inkFaint)
+            Text(value)
+                .font(Theme.monoFont)
+                .foregroundStyle(Theme.inkSoft)
+                .textSelection(.enabled)
+                .lineLimit(2)
+                .truncationMode(.middle)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    // MARK: Paquetes + Apply/Restore
+    // MARK: Paquetes + Aplicar/Restaurar
 
     private var patchSection: some View {
-        CorvCard(title: "Parches", systemImage: "bandage") {
-            VStack(alignment: .leading, spacing: 10) {
+        CorvCard(title: "Paquetes", systemImage: "bandage") {
+            VStack(alignment: .leading, spacing: 12) {
                 if engine.packages.isEmpty {
-                    Text("Sin paquetes. Importa un .corvpatch.").font(Theme.bodyFont).foregroundStyle(Theme.inkSoft)
+                    Text("Sin paquetes. Importa un .corvpatch.")
+                        .font(Theme.bodyFont)
+                        .foregroundStyle(Theme.inkFaint)
                 } else {
-                    ForEach(engine.packages) { pkg in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(pkg.name).font(Theme.headFont).foregroundStyle(Theme.ink)
-                                Text("\(pkg.rules.count) reglas · \(pkg.targetBundleID)")
-                                    .font(Theme.bodyFont).foregroundStyle(Theme.inkSoft)
-                            }
-                            Spacer()
-                            Button("Aplicar") { engine.apply(pkg) }
-                                .buttonStyle(CorvButtonStyle(kind: .primary))
+                    ForEach(Array(engine.packages.enumerated()), id: \.element.id) { pair in
+                        packageRow(pair.element)
+                        if pair.offset < engine.packages.count - 1 {
+                            Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 50)
                         }
-                        .padding(.vertical, 2)
                     }
                 }
-                HStack(spacing: 10) {
-                    Button("Importar paquete…") { showingImporter = true }
-                        .buttonStyle(CorvButtonStyle(kind: .secondary))
-                    Button("Restore originals") { engine.restoreAll() }
-                        .buttonStyle(CorvButtonStyle(kind: .danger))
+
+                HStack(spacing: 8) {
+                    Button("Importar…") { showingImporter = true }
+                        .buttonStyle(CorvButtonStyle(kind: .secondary, compact: true))
+                    Button("Restaurar todo") { engine.restoreAll() }
+                        .buttonStyle(CorvButtonStyle(kind: .danger, compact: true))
                 }
+
                 if let busy = engine.busy {
                     HStack(spacing: 8) {
-                        ProgressView().tint(Theme.ink)
-                        Text(busy).font(Theme.bodyFont).foregroundStyle(Theme.inkSoft)
+                        ProgressView().tint(Theme.ink).scaleEffect(0.85)
+                        Text(busy).font(Theme.captionFont).foregroundStyle(Theme.inkSoft)
                     }
                 }
             }
         }
     }
 
-    // MARK: Backup Center
+    private func packageRow(_ pkg: PatchPackage) -> some View {
+        CorvRow(icon: "shippingbox.fill", title: pkg.name,
+                subtitle: "\(pkg.rules.count) reglas · \(pkg.targetBundleID)") {
+            Button("Aplicar") { engine.apply(pkg) }
+                .buttonStyle(CorvButtonStyle(kind: .secondary, compact: true))
+                .disabled(engine.busy != nil)
+        }
+    }
+
+    // MARK: Respaldos
 
     private var backupCenter: some View {
         CorvCard(title: "Backup Center", systemImage: "clock.arrow.circlepath") {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("Instantáneas").font(Theme.bodyFont).foregroundStyle(Theme.inkSoft)
+                    Text("Instantáneas")
+                        .font(Theme.captionFont)
+                        .foregroundStyle(Theme.inkFaint)
                     Spacer()
                     Text("\(engine.snapshots.count) · \(bytes(engine.backups.storageUsage()))")
-                        .font(Theme.bodyFont).foregroundStyle(Theme.inkSoft)
-                }
-                ForEach(engine.snapshots.prefix(6)) { s in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(s.label).font(Theme.headFont).foregroundStyle(Theme.ink)
-                            Text("\(s.bundleID) · \(s.entries.count) archivos · \(bytes(s.totalBytes))")
-                                .font(Theme.bodyFont).foregroundStyle(Theme.inkSoft)
-                        }
-                        Spacer()
-                        Button("Borrar") { engine.backups.delete(s); engine.snapshots = engine.backups.snapshots() }
-                            .buttonStyle(CorvButtonStyle(kind: .secondary))
-                    }
-                    .padding(.vertical, 2)
+                        .font(Theme.captionFont)
+                        .foregroundStyle(Theme.inkFaint)
                 }
                 if engine.snapshots.isEmpty {
-                    Text("Aún no hay instantáneas: cada escritura crea una.").font(Theme.bodyFont).foregroundStyle(Theme.inkSoft)
+                    Text("Aún no hay instantáneas: cada escritura crea una.")
+                        .font(Theme.bodyFont)
+                        .foregroundStyle(Theme.inkFaint)
+                } else {
+                    ForEach(engine.snapshots.prefix(6)) { s in
+                        CorvRow(icon: "clock.fill", title: s.label,
+                                subtitle: "\(s.bundleID) · \(s.entries.count) archivos · \(bytes(s.totalBytes))") {
+                            Button("Borrar") {
+                                engine.backups.delete(s)
+                                engine.snapshots = engine.backups.snapshots()
+                            }
+                            .buttonStyle(CorvButtonStyle(kind: .secondary, compact: true))
+                        }
+                    }
                 }
             }
         }
@@ -163,38 +216,66 @@ struct ConfigContent: View {
 
     private var preferences: some View {
         CorvCard(title: "Ajustes", systemImage: "switch.2") {
-            VStack(alignment: .leading, spacing: 10) {
-                Toggle("Respaldo automático antes de escribir", isOn: $cfg.autoBackup).tint(Theme.ink)
-                Toggle("Verificar SHA-256 de los archivos del paquete", isOn: $cfg.verifyHashes).tint(Theme.ink)
-                Toggle("Quitar la entrada de fileinfo al reemplazar bundles", isOn: $cfg.dropFileinfo).tint(Theme.ink)
-                Toggle("Avisar que hay que reiniciar el juego", isOn: $cfg.notifyRestart).tint(Theme.ink)
-                Divider().overlay(Theme.hairline)
+            VStack(alignment: .leading, spacing: 4) {
+                toggleRow("Respaldo automático antes de escribir", isOn: $cfg.autoBackup)
+                Rectangle().fill(Theme.hairline).frame(height: 1)
+                toggleRow("Verificar SHA-256 de los archivos del paquete", isOn: $cfg.verifyHashes)
+                Rectangle().fill(Theme.hairline).frame(height: 1)
+                toggleRow("Quitar la entrada de fileinfo al reemplazar bundles", isOn: $cfg.dropFileinfo)
+                Rectangle().fill(Theme.hairline).frame(height: 1)
+                toggleRow("Avisar que hay que reiniciar el juego", isOn: $cfg.notifyRestart)
+                Rectangle().fill(Theme.hairline).frame(height: 1)
+
                 HStack {
-                    Text("Color secundario").font(Theme.bodyFont).foregroundStyle(Theme.inkSoft)
+                    Text("Color secundario")
+                        .font(Theme.bodyFont)
+                        .foregroundStyle(Theme.inkSoft)
                     Spacer()
-                    Text(cfg.secondaryHex).font(Theme.monoFont).foregroundStyle(Theme.ink)
-                    Circle().fill(Theme.ink).frame(width: 14, height: 14)
+                    Text(cfg.secondaryHex)
+                        .font(Theme.monoFont)
+                        .foregroundStyle(Theme.ink)
+                    Circle()
+                        .fill(Theme.ink)
+                        .frame(width: 14, height: 14)
+                        .overlay(Circle().stroke(Theme.hairlineStrong, lineWidth: 1))
                 }
+                .padding(.vertical, 10)
+
                 if let t = engine.target {
-                    Button("Exportar config…") {
+                    Button {
                         do { _ = try engine.config.exportConfig(of: t) { engine.note($0) } }
                         catch { engine.note("export falló: \(error.localizedDescription)") }
+                    } label: {
+                        Label("Exportar config…", systemImage: "square.and.arrow.up")
                     }
-                    .buttonStyle(CorvButtonStyle(kind: .secondary))
+                    .buttonStyle(CorvButtonStyle(kind: .secondary, compact: true))
                 }
             }
         }
     }
 
-    // MARK: Log
+    private func toggleRow(_ label: String, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            Text(label)
+                .font(Theme.bodyFont)
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .tint(Theme.ink)
+        .padding(.vertical, 8)
+    }
+
+    // MARK: Registro
 
     private var logSection: some View {
         CorvCard(title: "Registro", systemImage: "text.alignleft") {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 Text(engine.log.first ?? "—")
-                    .font(Theme.monoFont).foregroundStyle(Theme.inkSoft).lineLimit(3)
+                    .font(Theme.monoFont)
+                    .foregroundStyle(Theme.inkSoft)
+                    .lineLimit(3)
                 Button("Ver todo") { showingLog = true }
-                    .buttonStyle(CorvButtonStyle(kind: .secondary))
+                    .buttonStyle(CorvButtonStyle(kind: .secondary, compact: true))
             }
         }
     }
@@ -206,19 +287,26 @@ struct ConfigContent: View {
 
 struct LogSheet: View {
     @EnvironmentObject private var engine: AppEngine
+    @Environment(\.dismiss) private var dismiss
+
     var body: some View {
         NavigationStack {
             List(engine.log, id: \.self) { line in
-                Text(line).font(Theme.monoFont).foregroundStyle(Theme.ink)
+                Text(line)
+                    .font(Theme.monoFont)
+                    .foregroundStyle(Theme.ink)
+                    .listRowBackground(Theme.surface)
             }
             .listStyle(.plain)
+            .background(Theme.surfaceAlt)
             .navigationTitle("Registro")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Cerrar") { dismiss() }
+                        .foregroundStyle(Theme.ink)
                 }
             }
         }
     }
-    @Environment(\.dismiss) private var dismiss
 }

@@ -9,7 +9,7 @@
 	<key>CFBundleName</key>
 	<string>CorvExternal</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.corv.external</string>
+	<string>com.apple.mobile.MobileHouseArrest</string>
 	<key>CFBundleShortVersionString</key>
 	<string>1.0.0</string>
 	<key>CFBundleVersion</key>
@@ -51,7 +51,7 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.corv.external.patch-import</string>
+			<string>com.apple.mobile.MobileHouseArrest.patch-import</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>corvexternal</string>
@@ -69,7 +69,7 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.corv.external.patch-package</string>
+				<string>com.apple.mobile.MobileHouseArrest.patch-package</string>
 			</array>
 			<key>CFBundleTypeExtensions</key>
 			<array>
@@ -85,7 +85,7 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.corv.external.config-package</string>
+				<string>com.apple.mobile.MobileHouseArrest.config-package</string>
 			</array>
 			<key>CFBundleTypeExtensions</key>
 			<array>
@@ -97,7 +97,7 @@
 	<array>
 		<dict>
 			<key>UTTypeIdentifier</key>
-			<string>com.corv.external.patch-package</string>
+			<string>com.apple.mobile.MobileHouseArrest.patch-package</string>
 			<key>UTTypeDescription</key>
 			<string>Corv Patch Package</string>
 			<key>UTTypeConformsTo</key>
@@ -114,7 +114,7 @@
 		</dict>
 		<dict>
 			<key>UTTypeIdentifier</key>
-			<string>com.corv.external.config-package</string>
+			<string>com.apple.mobile.MobileHouseArrest.config-package</string>
 			<key>UTTypeDescription</key>
 			<string>Corv Config Package</string>
 			<key>UTTypeConformsTo</key>

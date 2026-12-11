@@ -1,24 +1,27 @@
 //
-//  RootTabView.swift — 5 apartados del boceto menos «iOS 27» = 4 secciones
-//  Pestaña activa = píldora oscura con icono+texto en blanco (idéntico al boceto).
+//  RootTabView.swift — las 4 secciones de Corv External
+//
+//  Features · Custom · Skins · Settings
+//  Barra inferior flotante: la sección activa es una píldora oscura con icono y
+//  etiqueta en blanco; el resto queda en tinta atenuada.
 //
 import SwiftUI
 
 enum Section: String, CaseIterable, Identifiable {
-    case features      = "Features"
-    case customSkins   = "Skins custom"
-    case skins         = "Skins"
-    case config        = "Config"
+    case features    = "Features"
+    case custom      = "Custom"
+    case skins       = "Skins"
+    case settings    = "Settings"
 
     var id: String { rawValue }
 
-    /// Iconos modernos y representativos de cada apartado.
+    /// Iconos representativos (todos disponibles desde iOS 14 o antes).
     var icon: String {
         switch self {
-        case .features:    return "square.stack.3d.up.fill"    // stack de módulos
-        case .customSkins: return "wand.and.stars"             // paquetes propios
-        case .skins:       return "tshirt.fill"                // ropa
-        case .config:      return "slider.horizontal.3"        // ajustes finos
+        case .features: return "square.stack.3d.up.fill"
+        case .custom:   return "wand.and.stars"
+        case .skins:    return "tshirt.fill"
+        case .settings: return "slider.horizontal.3"
         }
     }
 }
@@ -28,62 +31,62 @@ struct RootTabView: View {
     @State private var section: Section = .features
 
     var body: some View {
-        VStack(spacing: 0) {
+        ZStack(alignment: .bottom) {
             Group {
                 switch section {
-                case .features:    FeaturesView()
-                case .customSkins: CustomSkinsView()
-                case .skins:       SkinsView()
-                case .config:      ConfigView()
+                case .features: FeaturesView()
+                case .custom:   CustomSkinsView()
+                case .skins:    SkinsView()
+                case .settings: ConfigView()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             tabBar
         }
-        .background(Theme.surfaceAlt.ignoresSafeArea())
+        .background(CorvScreenBackground())
     }
 
     // MARK: - Barra de pestañas
 
     private var tabBar: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             ForEach(Section.allCases) { item in
+                let active = section == item
                 Button {
-                    // .snappy(duration:) es iOS 17+; el objetivo mínimo es iOS 16,
-                    // así que se usa un spring equivalente disponible desde iOS 13.
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) { section = item }
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: item.icon)
-                            .font(.system(size: 19, weight: .semibold))
-                        Text(item.rawValue)
-                            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                            .lineLimit(1)
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
+                        section = item
                     }
-                    .foregroundStyle(section == item ? Color.white : Theme.inkSoft)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .padding(.horizontal, 6)
-                    .background(
-                        Group {
-                            if section == item {
-                                RoundedRectangle(cornerRadius: Theme.pillRadius, style: .continuous)
-                                    .fill(Theme.pill)
-                            }
+                } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: item.icon)
+                            .font(.system(size: 15, weight: .semibold))
+                        if active {
+                            Text(item.rawValue)
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .lineLimit(1)
+                                .transition(.opacity.combined(with: .scale(scale: 0.9)))
                         }
+                    }
+                    .foregroundStyle(active ? Color.white : Theme.inkSoft)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background(
+                        Capsule().fill(active ? Theme.pill : Color.clear)
                     )
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 8)
-        .padding(.bottom, 2)
+        .padding(5)
         .background(
-            Theme.surface
-                .overlay(Rectangle().fill(Theme.hairline).frame(height: 1), alignment: .top)
-                .ignoresSafeArea(edges: .bottom)
+            Capsule()
+                .fill(Theme.surface)
+                .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
+                .shadow(color: Color.black.opacity(0.08), radius: 18, x: 0, y: 8)
         )
+        .padding(.horizontal, 16)
+        .padding(.bottom, 6)
     }
 }

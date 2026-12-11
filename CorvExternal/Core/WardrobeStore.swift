@@ -25,17 +25,17 @@ final class WardrobeStore: ObservableObject {
 
     // MARK: Escaneo
 
-    func refresh(container: AppContainer?) {
+    func refresh(container: AppContainer?, force: Bool = false) {
         guard let container else {
             catalog = []
-            status = "Sin contenedor objetivo: revisa Config"
+            status = "Sin contenedor objetivo: revisa Settings"
             return
         }
         if busy != nil { return }
 
         let root = container.dataURL
-        if scannedRoot == root.path, !catalog.isEmpty {
-            status = "\(catalog.count) prendas indexadas"
+        if !force, scannedRoot == root.path, !catalog.isEmpty {
+            status = "\(catalog.count) prendas reales · \(catalog.reduce(0) { $0 + $1.assets.count }) archivos"
             return
         }
 
@@ -51,12 +51,13 @@ final class WardrobeStore: ObservableObject {
                 self.selection = self.selection.filter { _, item in
                     found.contains(where: { $0.id == item.id })
                 }
+                let assets = found.reduce(0) { $0 + $1.assets.count }
                 if found.isEmpty {
-                    self.status = "El contenedor no tiene bundles de ropa visibles"
+                    self.status = "El contenedor no tiene bundles de ropa legibles"
                 } else {
-                    self.status = "\(found.count) prendas indexadas"
+                    self.status = "\(found.count) prendas reales · \(assets) archivos"
                 }
-                self.note("escaneo: \(found.count) prendas en \(rootSnapshot.lastPathComponent)")
+                self.note("escaneo: \(found.count) prendas / \(assets) archivos en \(rootSnapshot.lastPathComponent)")
             }
         }
     }
@@ -117,7 +118,7 @@ final class WardrobeStore: ObservableObject {
 
     func inject(container: AppContainer?) {
         guard let container else {
-            status = "Sin contenedor objetivo: revisa Config"
+            status = "Sin contenedor objetivo: revisa Settings"
             return
         }
         guard !selection.isEmpty else {
@@ -140,7 +141,7 @@ final class WardrobeStore: ObservableObject {
 
     func restore(container: AppContainer?) {
         guard let container else {
-            status = "Sin contenedor objetivo: revisa Config"
+            status = "Sin contenedor objetivo: revisa Settings"
             return
         }
         busy = "Restableciendo originales…"

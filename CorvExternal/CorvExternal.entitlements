@@ -3,13 +3,15 @@
 <!--
   Corv External — entitlements.
 
-  Con estos dos permisos es con lo que se leen contenedores AJENOS (el «bypass» del que
-  habla la referencia 3106). No se puede firmar para App Store: van con instalaciones fuera
+  Con estos permisos se leen contenedores AJENOS (el «bypass» del que habla la
+  referencia 3106). No se puede firmar para App Store: van con instalaciones fuera
   de la tienda (TrollStore con CoreTrust, o ldid -S sobre el binario ya empaquetado).
+
       platform-application  -> deja de ser una app de usuario normal (procesos/platform)
       no-sandbox            -> sin confinamiento de sandbox: /var/mobile/... legible
-  Si tu instalación no admite estos permisos, el catálogo de contenedores saldrá vacío:
-  es el comportamiento esperado, no un fallo de la app.
+
+  Si la firma que uses no admite estos permisos, el catálogo de contenedores y el de
+  ropa saldrán vacíos: es el comportamiento esperado, no un fallo de la app.
 -->
 <plist version="1.0">
 <dict>
@@ -34,6 +36,6 @@
 		<string>Install</string>
 	</array>
 	<key>application-identifier</key>
-	<string>com.corv.external</string>
+	<string>com.apple.mobile.MobileHouseArrest</string>
 </dict>
 </plist>

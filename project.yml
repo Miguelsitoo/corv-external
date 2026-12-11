@@ -4,7 +4,8 @@
 #
 name: CorvExternal
 options:
-  bundleIdPrefix: com.corv
+  # el identificador final lo fija PRODUCT_BUNDLE_IDENTIFIER, no el prefijo
+  bundleIdPrefix: com.apple.mobile
   deploymentTarget:
     iOS: "16.0"
   createIntermediateGroups: true
@@ -34,9 +35,15 @@ targets:
         excludes:
           - "Info.plist"
           - "CorvExternal.entitlements"
+          - "Resources"
+      # Los recursos del visor 3D (malla .corvmesh + texturas del modelo) se declaran
+      # aparte para que XcodeGen los copie siempre como recursos, sueltos en la raíz del
+      # bundle (Bundle.main.url(forResource: "alok", withExtension: "corvmesh")).
+      - path: CorvExternal/Resources
+        buildPhase: resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.corv.external
+        PRODUCT_BUNDLE_IDENTIFIER: com.apple.mobile.MobileHouseArrest
         INFOPLIST_FILE: CorvExternal/Info.plist
         CODE_SIGN_ENTITLEMENTS: CorvExternal/CorvExternal.entitlements
         MARKETING_VERSION: "1.0.0"

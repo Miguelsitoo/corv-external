@@ -128,61 +128,88 @@ enum WardrobeScanner {
 
     /// Techo de nodos recorridos: el árbol de contentcache en un móvil real puede
     /// pasar de 200k entradas y se corta para no colgar el arranque.
-    static let defaultMaxNodes = 260_000
+    static let defaultMaxNodes = 400_000
 
+    /// Dos fases, porque una sola poda no sirve:
+    ///
+    ///  1. **Localizar** cada carpeta `avatarassets`. En el contenedor real hay 1.006
+    ///     de ellas y casi todas cuelgan de un bundle con nombre ofuscado
+    ///     (`ob55_12.a9QEwY4…~3D.assets/assets/arts/avatarassets`), así que una poda
+    ///     por nombre de carpeta se comía justo las que importan y dejaba 0 prendas.
+    ///  2. **Cosechar** cada una: se mira el nombre de cada hijo y, en cuanto un
+    ///     nombre ya es una prenda (`male_hair_cos_id_idol54_0_slot.…`), se registra
+    ///     y no se baja más: dentro del bundle no hay nada que indexar.
     static func scan(containerRoot: URL, maxNodes: Int = defaultMaxNodes) -> [WardrobeItem] {
         let fm = FileManager.default
-        let start = containerRoot.appendingPathComponent("Documents/contentcache", isDirectory: true)
-        guard fm.fileExists(atPath: start.path) else { return [] }
 
+        // Fase 1 — raíces
+        var roots: [URL] = []
+        var seenRoots = Set<String>()
+        let seeds = [
+            containerRoot.appendingPathComponent("Documents", isDirectory: true),
+            containerRoot.appendingPathComponent("Library/Caches", isDirectory: true),
+            containerRoot.appendingPathComponent("Library/Application Support", isDirectory: true)
+        ]
+        for seed in seeds where fm.fileExists(atPath: seed.path) {
+            for root in findAvatarRoots(in: seed, limit: 96) where !seenRoots.contains(root.path) {
+                seenRoots.insert(root.path)
+                roots.append(root)
+            }
+        }
+        guard !roots.isEmpty else { return [] }
+
+        // Fase 2 — cosecha
         var merged: [String: (identity: String, gender: String, part: String,
                              category: WardrobeCategory, assets: [WardrobeAsset])] = [:]
+        var seenPaths = Set<String>()
         var nodes = 0
 
-        guard let walker = fm.enumerator(at: start,
-                                         includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
-                                         options: [.skipsHiddenFiles],
-                                         errorHandler: nil) else { return [] }
+        for root in roots {
+            var stack: [(URL, Int)] = [(root, 0)]
+            while let (dir, depth) = stack.popLast() {
+                guard depth < 14 else { continue }
+                guard let entries = try? fm.contentsOfDirectory(
+                    at: dir,
+                    includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey, .fileSizeKey],
+                    options: [.skipsHiddenFiles]) else { continue }
 
-        // Carpetas que llevan a avatarassets; el resto del árbol se poda.
-        let pathKeep: Set<String> = ["contentcache", "documents", "compulsory", "temp",
-                                     "ios", "multithread", "compulsoryres"]
+                for url in entries {
+                    nodes += 1
+                    if nodes > maxNodes { break }
 
-        for case let url as URL in walker {
-            nodes += 1
-            if nodes > maxNodes { break }
+                    let name = url.lastPathComponent
+                    // el token ofuscado va tras el primer punto: <asset>.<token>~3D
+                    let stem = name.split(separator: ".", maxSplits: 1,
+                                          omittingEmptySubsequences: false)
+                        .first.map(String.init) ?? name
 
-            let lowerPath = url.path.lowercased()
-            let inAvatar = lowerPath.contains("avatarassets")
-            let name = url.lastPathComponent
-            let lowerName = name.lowercased()
+                    if let parsed = parse(stem: stem) {
+                        let rel = relativePath(of: url, root: containerRoot)
+                        guard !seenPaths.contains(rel) else { continue }
+                        seenPaths.insert(rel)
 
-            if !inAvatar {
-                let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
-                if isDir {
-                    let keeps = pathKeep.contains(lowerName) || lowerName.hasPrefix("gameassetbundles")
-                    if !keeps { walker.skipDescendants() }
+                        let values = try? url.resourceValues(forKeys: [.fileSizeKey])
+                        let asset = WardrobeAsset(path: rel,
+                                                  file: name,
+                                                  variant: parsed.variant,
+                                                  bytes: values?.fileSize ?? 0)
+                        let slug = "\(parsed.gender)_\(parsed.part)_\(parsed.identity)"
+                        if var hit = merged[slug] {
+                            hit.assets.append(asset)
+                            merged[slug] = hit
+                        } else {
+                            merged[slug] = (parsed.identity, parsed.gender, parsed.part,
+                                            parsed.category, [asset])
+                        }
+                        continue   // dentro de una prenda no hay más prendas
+                    }
+
+                    let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+                    if isDir { stack.append((url, depth + 1)) }
                 }
-                continue
+                if nodes > maxNodes { break }
             }
-
-            // el token obfuscado va después del primer punto: <asset>.<token>~3D
-            let stem = name.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
-                .first.map(String.init) ?? name
-            guard let parsed = parse(stem: stem) else { continue }
-
-            let variant = parsed.variant
-            let path = relativePath(of: url, root: containerRoot)
-            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
-            let asset = WardrobeAsset(path: path, file: name, variant: variant, bytes: size)
-
-            let slug = "\(parsed.gender)_\(parsed.part)_\(parsed.identity)"
-            if var hit = merged[slug] {
-                if !hit.assets.contains(where: { $0.path == asset.path }) { hit.assets.append(asset) }
-                merged[slug] = hit
-            } else {
-                merged[slug] = (parsed.identity, parsed.gender, parsed.part, parsed.category, [asset])
-            }
+            if nodes > maxNodes { break }
         }
 
         return merged.map { slug, v in
@@ -194,6 +221,59 @@ enum WardrobeScanner {
                          assets: v.assets.sorted { $0.path < $1.path })
         }
         .sorted { ($0.category.rawValue, $0.title) < ($1.category.rawValue, $1.title) }
+    }
+
+    /// Busca carpetas llamadas `avatarassets`. Sólo se baja por nombres que de verdad
+    /// llevan a ellas; en cuanto se entra en un bundle (`*.assets`) se deja de podar,
+    /// porque dentro la estructura es libre (`assets/arts/<pack>/avatarassets`).
+    private static func findAvatarRoots(in seed: URL, limit: Int) -> [URL] {
+        let fm = FileManager.default
+        var found: [URL] = []
+        var queue: [(URL, Int, Bool)] = [(seed, 0, false)]
+        var visited = 0
+
+        while let (dir, depth, deep) = queue.popLast() {
+            guard depth < 14, visited < 400_000, found.count < limit else { break }
+            guard let entries = try? fm.contentsOfDirectory(
+                at: dir,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]) else { continue }
+
+            for url in entries {
+                visited += 1
+                guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
+                let name = url.lastPathComponent.lowercased()
+                if name == "avatarassets" {
+                    found.append(url)
+                    if found.count >= limit { return found }
+                    continue
+                }
+                let childDeep = deep
+                    || name.hasSuffix(".assets")
+                    || name.hasSuffix(".bundle")
+                    || name == "arts"
+                if childDeep || descends(name) {
+                    queue.append((url, depth + 1, childDeep))
+                }
+            }
+        }
+        return found
+    }
+
+    /// Nombres de carpeta que pueden llevar a un `avatarassets` en cualquier versión
+    /// del juego: carpetas fijas + cualquier bundle Unity (`*.assets`).
+    private static func descends(_ name: String) -> Bool {
+        if name.hasSuffix(".assets") || name.hasSuffix(".bundle") { return true }
+        if name.hasPrefix("ob") && name.count <= 8 { return true }
+        let keep: Set<String> = [
+            "documents", "library", "caches", "cache", "application support",
+            "contentcache", "compulsory", "optional", "temp", "ios", "android",
+            "multithread", "compulsoryres", "optionalavatarres", "gameassetbundles",
+            "assets", "arts", "ipcooperation", "wb", "__aboptional", "bundles",
+            "resource", "resources", "res", "download", "downloads", "assetbundles",
+            "avatar", "characters", "wardrobe"
+        ]
+        return keep.contains(name)
     }
 
     // MARK: Parseo del nombre

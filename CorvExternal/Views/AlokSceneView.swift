@@ -1,14 +1,15 @@
 ﻿//
-//  AlokSceneView.swift — visualizador 3D del personaje
+//  AlokSceneView.swift — visor 3D con la malla REAL de Alok
 //
-//  Alok se construye con geometría de SceneKit (no hay malla original del juego en el
-//  contenedor: los bundles son Unity y no se pueden abrir en SceneKit). Lo que sí es
-//  real es el comportamiento: cada prenda elegida cambia el material/geometría del
-//  cuerpo en el mismo frame, sin reiniciar la vista, y la cámara se puede orbitar.
+//  Nada de primitivas: la geometría sale de alok.corvmesh, convertido del alok.fbx
+//  original (7 mallas, 34.020 vértices, 11.340 triángulos: cuerpo, pelo, gafas,
+//  cristales, chaqueta, pantalón y botas) con sus texturas reales.
 //
-//  Piezas: cabeza, pelo, gorro, máscara, maquillaje, torso (camisa), caderas y piernas
-//  (pantalón), mangas, brazos, manos y zapatos. El conjunto («traje») pinta las tres
-//  piezas base y las categorías sueltas mandan encima.
+//  Al elegir una prenda, la parte del cuerpo que le corresponde se recolorea en el
+//  sitio conservando el detalle de la textura (ver AlokTextureCache.colorize). Las
+//  piezas que el modelo no trae —gorro, mascarilla, maquillaje— se montan como
+//  accesorios dimensionados a partir de la caja real de la cabeza, así que quedan
+//  pegados al personaje y no flotando.
 //
 import SwiftUI
 import SceneKit
@@ -16,7 +17,7 @@ import UIKit
 
 struct AlokSceneView: UIViewRepresentable {
 
-    /// Ranura (`part`) -> prenda. Vacío = personaje con la ropa por defecto.
+    /// Ranura (`part`) -> prenda elegida. Vacío = personaje con su ropa original.
     var selection: [String: WardrobeItem]
     var autoRotate: Bool = true
 
@@ -32,6 +33,7 @@ struct AlokSceneView: UIViewRepresentable {
         view.preferredFramesPerSecond = 60
         view.backgroundColor = .clear
         view.isOpaque = false
+        view.rendersContinuously = true
         context.coordinator.rig.setAutoRotate(autoRotate)
         context.coordinator.rig.apply(selection)
         return view
@@ -52,21 +54,22 @@ struct AlokSceneView: UIViewRepresentable {
 
 enum WardrobePalette {
 
-    /// Mismo ID -> mismo color, siempre. Los ids conocidos del dump tienen su tono real.
+    /// Mismo ID -> mismo color, siempre. Los ids conocidos conservan su tono de juego.
     static func color(_ identity: String) -> UIColor {
         let id = identity.lowercased()
-        if id.contains("idol54")     { return UIColor(red: 0.36, green: 0.16, blue: 0.53, alpha: 1) }
+        if id.contains("idol54")     { return UIColor(red: 0.40, green: 0.17, blue: 0.62, alpha: 1) }
         if id.contains("blackdress") || id.contains("black") {
-            return UIColor(red: 0.09, green: 0.09, blue: 0.11, alpha: 1)
+            return UIColor(red: 0.12, green: 0.12, blue: 0.15, alpha: 1)
         }
         if id.contains("white")      { return UIColor(red: 0.93, green: 0.93, blue: 0.95, alpha: 1) }
-        if id.contains("gold")       { return UIColor(red: 0.79, green: 0.64, blue: 0.18, alpha: 1) }
-        if id.contains("red")        { return UIColor(red: 0.70, green: 0.09, blue: 0.18, alpha: 1) }
-        if id.contains("blue")       { return UIColor(red: 0.13, green: 0.31, blue: 0.85, alpha: 1) }
-        if id.contains("green")      { return UIColor(red: 0.09, green: 0.64, blue: 0.29, alpha: 1) }
+        if id.contains("gold")       { return UIColor(red: 0.82, green: 0.66, blue: 0.24, alpha: 1) }
+        if id.contains("red")        { return UIColor(red: 0.76, green: 0.10, blue: 0.18, alpha: 1) }
+        if id.contains("blue")       { return UIColor(red: 0.16, green: 0.36, blue: 0.88, alpha: 1) }
+        if id.contains("green")      { return UIColor(red: 0.12, green: 0.66, blue: 0.32, alpha: 1) }
+        if id.contains("silver")     { return UIColor(red: 0.72, green: 0.75, blue: 0.80, alpha: 1) }
         let h = hash(identity)
         let hue = CGFloat(h % 360) / 360.0
-        return UIColor(hue: hue, saturation: 0.52, brightness: 0.82, alpha: 1)
+        return UIColor(hue: hue, saturation: 0.55, brightness: 0.85, alpha: 1)
     }
 
     static func accent(_ identity: String) -> UIColor {
@@ -104,213 +107,58 @@ final class AlokRig {
     let character = SCNNode()
     let cameraNode = SCNNode()
 
-    private var mats: [String: SCNMaterial] = [:]
-    private var nodes: [String: SCNNode] = [:]
+    private var meshNodes: [(node: SCNNode, key: String)] = []
+    private var materials: [String: SCNMaterial] = [:]
+    private var loaded = false
+    private var loadError: String?
 
-    private let skin = UIColor(red: 0.71, green: 0.50, blue: 0.35, alpha: 1)
+    // métricas reales sacadas de la malla
+    private var headTop: Float = 1.80
+    private var headRadius: Float = 0.125
+    private var headCenterZ: Float = 0.0
+    private var faceZ: Float = 0.12
+    private var headCenterY: Float = 1.62
+
+    // accesorios
+    private var hatNode: SCNNode?
+    private var hatBrim: SCNNode?
+    private var maskNode: SCNNode?
+    private var makeupNode: SCNNode?
+
+    private let tintQueue = DispatchQueue(label: "corv.alok.tint", qos: .userInitiated)
+    private var generation = 0
 
     init() {
-        buildFloor()
-        buildCharacter()
+        buildEnvironment()
         buildCamera()
         buildLights()
+        buildModel()
+        buildAccessories()
         apply([:])
-    }
-
-    // MARK: Materiales
-
-    private func material(_ key: String, color: UIColor, metal: Double = 0.05,
-                          rough: Double = 0.62, emission: UIColor? = nil) -> SCNMaterial {
-        if let existing = mats[key] {
-            existing.diffuse.contents = color
-            return existing
-        }
-        let m = SCNMaterial()
-        m.lightingModel = .physicallyBased
-        m.diffuse.contents = color
-        m.metalness.contents = metal
-        m.roughness.contents = rough
-        if let emission { m.emission.contents = emission }
-        m.isDoubleSided = false
-        mats[key] = m
-        return m
-    }
-
-    private func add(_ name: String, _ geometry: SCNGeometry, _ material: SCNMaterial,
-                     _ position: SCNVector3, _ rotation: SCNVector3 = SCNVector3(0, 0, 0)) -> SCNNode {
-        let n = SCNNode(geometry: geometry)
-        n.name = name
-        n.position = position
-        n.eulerAngles = rotation
-        n.geometry?.firstMaterial = material
-        nodes[name] = n
-        character.addChildNode(n)
-        return n
     }
 
     // MARK: Construcción
 
-    private func buildCharacter() {
+    private func buildEnvironment() {
         scene.rootNode.addChildNode(character)
 
-        // --- piernas ---
-        let legGeo = SCNCapsule(capRadius: 0.078, height: 0.80)
-        legGeo.radialSegmentCount = 28
-        _ = add("pantsL", legGeo,
-                material("pants", color: UIColor(red: 0.16, green: 0.18, blue: 0.24, alpha: 1)),
-                SCNVector3(-0.098, 0.53, 0))
-        _ = add("pantsR", legGeo, mats["pants"]!, SCNVector3(0.098, 0.53, 0))
-
-        // --- caderas ---
-        let hipGeo = SCNBox(width: 0.34, height: 0.20, length: 0.21, chamferRadius: 0.06)
-        _ = add("pantsHip", hipGeo, mats["pants"]!, SCNVector3(0, 0.98, 0))
-
-        // --- torso ---
-        let torsoGeo = SCNBox(width: 0.40, height: 0.46, length: 0.22, chamferRadius: 0.09)
-        _ = add("shirtTorso", torsoGeo,
-                material("shirt", color: UIColor(red: 0.20, green: 0.20, blue: 0.23, alpha: 1)),
-                SCNVector3(0, 1.26, 0))
-
-        let shoulderGeo = SCNSphere(radius: 0.085)
-        shoulderGeo.segmentCount = 32
-        _ = add("shoulderL", shoulderGeo, mats["shirt"]!, SCNVector3(-0.205, 1.40, 0))
-        _ = add("shoulderR", shoulderGeo, mats["shirt"]!, SCNVector3(0.205, 1.40, 0))
-
-        // --- mangas y brazos ---
-        let sleeveGeo = SCNCylinder(radius: 0.068, height: 0.16)
-        sleeveGeo.radialSegmentCount = 24
-        _ = add("sleeveL", sleeveGeo, mats["shirt"]!,
-                SCNVector3(-0.225, 1.31, 0), SCNVector3(0, 0, 0.16))
-        _ = add("sleeveR", sleeveGeo, mats["shirt"]!,
-                SCNVector3(0.225, 1.31, 0), SCNVector3(0, 0, -0.16))
-
-        let armGeo = SCNCapsule(capRadius: 0.052, height: 0.42)
-        armGeo.radialSegmentCount = 24
-        _ = add("armL", armGeo,
-                material("skin", color: skin, metal: 0.02, rough: 0.55),
-                SCNVector3(-0.235, 1.05, 0), SCNVector3(0, 0, 0.13))
-        _ = add("armR", armGeo, mats["skin"]!,
-                SCNVector3(0.235, 1.05, 0), SCNVector3(0, 0, -0.13))
-
-        let handGeo = SCNSphere(radius: 0.055)
-        handGeo.segmentCount = 28
-        _ = add("handL", handGeo, mats["skin"]!, SCNVector3(-0.262, 0.82, 0))
-        _ = add("handR", handGeo, mats["skin"]!, SCNVector3(0.262, 0.82, 0))
-
-        // --- cuello ---
-        let neckGeo = SCNCylinder(radius: 0.048, height: 0.09)
-        neckGeo.radialSegmentCount = 24
-        _ = add("neck", neckGeo, mats["skin"]!, SCNVector3(0, 1.50, 0))
-
-        // --- cabeza ---
-        let headGeo = SCNSphere(radius: 0.118)
-        headGeo.segmentCount = 48
-        let head = add("head", headGeo, mats["skin"]!, SCNVector3(0, 1.63, 0))
-        head.scale = SCNVector3(0.94, 1.06, 0.98)
-
-        let jawGeo = SCNSphere(radius: 0.082)
-        jawGeo.segmentCount = 32
-        let jaw = add("jaw", jawGeo, mats["skin"]!, SCNVector3(0, 1.555, 0.026))
-        jaw.scale = SCNVector3(1.0, 0.72, 0.9)
-
-        // ojos
-        let eyeGeo = SCNSphere(radius: 0.017)
-        eyeGeo.segmentCount = 20
-        let eyeMat = material("eye", color: UIColor(red: 0.08, green: 0.07, blue: 0.09, alpha: 1),
-                              metal: 0.0, rough: 0.25)
-        _ = add("eyeL", eyeGeo, eyeMat, SCNVector3(-0.042, 1.652, 0.104))
-        _ = add("eyeR", eyeGeo, eyeMat, SCNVector3(0.042, 1.652, 0.104))
-
-        // cejas
-        let browGeo = SCNBox(width: 0.048, height: 0.012, length: 0.014, chamferRadius: 0.005)
-        let browMat = material("brow", color: UIColor(red: 0.12, green: 0.09, blue: 0.08, alpha: 1),
-                               metal: 0.0, rough: 0.8)
-        _ = add("browL", browGeo, browMat, SCNVector3(-0.042, 1.681, 0.102))
-        _ = add("browR", browGeo, browMat, SCNVector3(0.042, 1.681, 0.102))
-
-        // nariz y boca
-        let noseGeo = SCNBox(width: 0.026, height: 0.032, length: 0.03, chamferRadius: 0.01)
-        _ = add("nose", noseGeo, mats["skin"]!, SCNVector3(0, 1.625, 0.113))
-        let mouthGeo = SCNBox(width: 0.055, height: 0.012, length: 0.014, chamferRadius: 0.005)
-        _ = add("mouth", mouthGeo,
-                material("mouth", color: UIColor(red: 0.38, green: 0.19, blue: 0.19, alpha: 1), rough: 0.5),
-                SCNVector3(0, 1.582, 0.104))
-
-        // --- pelo base ---
-        let hairGeo = SCNSphere(radius: 0.126)
-        hairGeo.segmentCount = 40
-        let hair = add("hair", hairGeo,
-                       material("hair", color: UIColor(red: 0.13, green: 0.10, blue: 0.09, alpha: 1),
-                                metal: 0.05, rough: 0.75),
-                       SCNVector3(0, 1.678, -0.012))
-        hair.scale = SCNVector3(1.0, 0.82, 1.0)
-
-        let fringeGeo = SCNBox(width: 0.20, height: 0.045, length: 0.09, chamferRadius: 0.02)
-        _ = add("hairFront", fringeGeo, mats["hair"]!,
-                SCNVector3(0, 1.712, 0.062), SCNVector3(0.18, 0, 0))
-
-        let backGeo = SCNBox(width: 0.19, height: 0.20, length: 0.08, chamferRadius: 0.03)
-        _ = add("hairBack", backGeo, mats["hair"]!, SCNVector3(0, 1.628, -0.088))
-
-        // --- gorro (oculto hasta elegir uno en Cabeza) ---
-        let hatGeo = SCNCylinder(radius: 0.128, height: 0.085)
-        hatGeo.radialSegmentCount = 40
-        let hat = add("hat", hatGeo,
-                      material("hat", color: UIColor(red: 0.10, green: 0.10, blue: 0.12, alpha: 1)),
-                      SCNVector3(0, 1.782, -0.004))
-        hat.isHidden = true
-
-        let brimGeo = SCNTorus(ringRadius: 0.165, pipeRadius: 0.017)
-        brimGeo.ringSegmentCount = 48
-        let brim = add("hatBrim", brimGeo, mats["hat"]!, SCNVector3(0, 1.748, -0.004))
-        brim.isHidden = true
-
-        // --- máscara ---
-        let maskGeo = SCNBox(width: 0.175, height: 0.085, length: 0.045, chamferRadius: 0.018)
-        let mask = add("mask", maskGeo,
-                       material("mask", color: UIColor(red: 0.14, green: 0.14, blue: 0.16, alpha: 1),
-                                metal: 0.15, rough: 0.45),
-                       SCNVector3(0, 1.596, 0.084))
-        mask.isHidden = true
-
-        // --- maquillaje ---
-        let makeGeo = SCNBox(width: 0.155, height: 0.045, length: 0.012, chamferRadius: 0.014)
-        let make = add("makeup", makeGeo,
-                       material("makeup", color: UIColor(red: 0.45, green: 0.12, blue: 0.28, alpha: 1),
-                                metal: 0.2, rough: 0.4),
-                       SCNVector3(0, 1.653, 0.111))
-        make.isHidden = true
-
-        // --- zapatos ---
-        let shoeGeo = SCNBox(width: 0.105, height: 0.085, length: 0.245, chamferRadius: 0.032)
-        _ = add("shoeL", shoeGeo,
-                material("shoe", color: UIColor(red: 0.10, green: 0.10, blue: 0.12, alpha: 1),
-                         metal: 0.10, rough: 0.5),
-                SCNVector3(-0.098, 0.048, 0.038))
-        _ = add("shoeR", shoeGeo, mats["shoe"]!, SCNVector3(0.098, 0.048, 0.038))
-
-        let spin = SCNAction.rotateBy(x: 0, y: CGFloat.pi * 2, z: 0, duration: 24)
-        character.runAction(.repeatForever(spin), forKey: "spin")
-    }
-
-    private func buildFloor() {
-        let geo = SCNCylinder(radius: 0.80, height: 0.02)
-        geo.radialSegmentCount = 64
-        let mat = SCNMaterial()
-        mat.lightingModel = .physicallyBased
-        mat.diffuse.contents = UIColor(red: 0.07, green: 0.07, blue: 0.09, alpha: 1)
-        mat.metalness.contents = 0.35
-        mat.roughness.contents = 0.42
-        let floor = SCNNode(geometry: geo)
-        floor.position = SCNVector3(0, -0.012, 0)
+        let floorGeo = SCNCylinder(radius: 0.86, height: 0.016)
+        floorGeo.radialSegmentCount = 72
+        let floorMat = SCNMaterial()
+        floorMat.lightingModel = .physicallyBased
+        floorMat.diffuse.contents = UIColor(red: 0.075, green: 0.078, blue: 0.095, alpha: 1)
+        floorMat.metalness.contents = 0.55
+        floorMat.roughness.contents = 0.38
+        let floor = SCNNode(geometry: floorGeo)
+        floor.position = SCNVector3(0, -0.010, 0)
         scene.rootNode.addChildNode(floor)
 
-        let ringGeo = SCNTorus(ringRadius: 0.52, pipeRadius: 0.0035)
+        let ringGeo = SCNTorus(ringRadius: 0.46, pipeRadius: 0.0035)
         ringGeo.ringSegmentCount = 96
         let ringMat = SCNMaterial()
         ringMat.lightingModel = .constant
-        ringMat.diffuse.contents = UIColor(red: 0.85, green: 0.12, blue: 0.18, alpha: 0.85)
-        ringMat.emission.contents = UIColor(red: 0.85, green: 0.12, blue: 0.18, alpha: 1)
+        ringMat.diffuse.contents = UIColor(red: 0.851, green: 0.114, blue: 0.180, alpha: 0.9)
+        ringMat.emission.contents = UIColor(red: 0.851, green: 0.114, blue: 0.180, alpha: 1)
         let ring = SCNNode(geometry: ringGeo)
         ring.position = SCNVector3(0, 0.002, 0)
         ring.eulerAngles = SCNVector3(Float.pi / 2, 0, 0)
@@ -319,71 +167,237 @@ final class AlokRig {
 
     private func buildCamera() {
         let cam = SCNCamera()
-        cam.fieldOfView = 34
-        cam.zNear = 0.1
+        cam.fieldOfView = 32
+        cam.zNear = 0.05
         cam.zFar = 40
         cam.wantsHDR = true
         cam.wantsExposureAdaptation = false
-        cam.bloomIntensity = 0.35
-        cam.bloomThreshold = 0.75
-        cam.bloomBlurRadius = 12
+        cam.bloomIntensity = 0.45
+        cam.bloomThreshold = 0.72
+        cam.bloomBlurRadius = 14
         cameraNode.camera = cam
-        cameraNode.position = SCNVector3(0, 1.02, 3.10)
+        cameraNode.position = SCNVector3(0, 1.04, 3.55)
 
         let target = SCNNode()
-        target.position = SCNVector3(0, 0.92, 0)
+        target.position = SCNVector3(0, 0.94, 0)
         scene.rootNode.addChildNode(target)
         cameraNode.constraints = [SCNLookAtConstraint(target: target)]
         scene.rootNode.addChildNode(cameraNode)
     }
 
     private func buildLights() {
+        // ambiente alto: las texturas del modelo son oscuras de origen
         let ambient = SCNLight()
         ambient.type = .ambient
-        ambient.color = UIColor(red: 0.55, green: 0.58, blue: 0.68, alpha: 1)
-        ambient.intensity = 260
+        ambient.color = UIColor(red: 0.62, green: 0.66, blue: 0.78, alpha: 1)
+        ambient.intensity = 430
         let ambientNode = SCNNode()
         ambientNode.light = ambient
         scene.rootNode.addChildNode(ambientNode)
 
         let key = SCNLight()
         key.type = .directional
-        key.color = UIColor(red: 1.0, green: 0.97, blue: 0.92, alpha: 1)
-        key.intensity = 980
+        key.color = UIColor(red: 1.0, green: 0.98, blue: 0.94, alpha: 1)
+        key.intensity = 1250
         key.castsShadow = true
         key.shadowMode = .deferred
         key.shadowSampleCount = 16
-        key.shadowRadius = 7
+        key.shadowRadius = 6
         key.shadowColor = UIColor(white: 0, alpha: 0.55)
-        key.orthographicScale = 3
+        key.orthographicScale = 2.6
         key.shadowMapSize = CGSize(width: 2048, height: 2048)
         let keyNode = SCNNode()
         keyNode.light = key
-        keyNode.position = SCNVector3(-1.6, 3.2, 2.4)
-        keyNode.eulerAngles = SCNVector3(-0.62, -0.42, 0)
+        keyNode.position = SCNVector3(-1.9, 3.4, 2.6)
+        keyNode.eulerAngles = SCNVector3(-0.66, -0.48, 0)
         scene.rootNode.addChildNode(keyNode)
 
         let fill = SCNLight()
         fill.type = .omni
-        fill.color = UIColor(red: 0.70, green: 0.78, blue: 1.0, alpha: 1)
-        fill.intensity = 420
-        fill.attenuationStartDistance = 1.5
-        fill.attenuationEndDistance = 6
+        fill.color = UIColor(red: 0.72, green: 0.80, blue: 1.0, alpha: 1)
+        fill.intensity = 620
+        fill.attenuationStartDistance = 1.2
+        fill.attenuationEndDistance = 7
         let fillNode = SCNNode()
         fillNode.light = fill
-        fillNode.position = SCNVector3(1.7, 1.6, 1.9)
+        fillNode.position = SCNVector3(2.0, 1.7, 2.1)
         scene.rootNode.addChildNode(fillNode)
 
         let rim = SCNLight()
         rim.type = .omni
-        rim.color = UIColor(red: 1.0, green: 0.55, blue: 0.55, alpha: 1)
-        rim.intensity = 560
-        rim.attenuationStartDistance = 1.0
+        rim.color = UIColor(red: 1.0, green: 0.34, blue: 0.38, alpha: 1)
+        rim.intensity = 900
+        rim.attenuationStartDistance = 0.8
         rim.attenuationEndDistance = 6
         let rimNode = SCNNode()
         rimNode.light = rim
-        rimNode.position = SCNVector3(0, 2.0, -2.3)
+        rimNode.position = SCNVector3(-0.4, 1.9, -2.4)
         scene.rootNode.addChildNode(rimNode)
+
+        let top = SCNLight()
+        top.type = .omni
+        top.color = UIColor(red: 1.0, green: 0.95, blue: 0.85, alpha: 1)
+        top.intensity = 420
+        top.attenuationStartDistance = 0.6
+        top.attenuationEndDistance = 5
+        let topNode = SCNNode()
+        topNode.light = top
+        topNode.position = SCNVector3(0.2, 3.0, 0.9)
+        scene.rootNode.addChildNode(topNode)
+    }
+
+    private func buildModel() {
+        switch AlokModel.shared {
+        case .failure(let error):
+            loadError = error.localizedDescription
+            // sin malla no hay visor: se deja el escenario vacío y el error queda en el log
+            print("[Alok] \(error.localizedDescription)")
+            return
+        case .success(let meshes):
+            for mesh in meshes {
+                let slot = materialKey(for: mesh)
+                let node = SCNNode(geometry: geometry(for: mesh, key: slot))
+                node.name = mesh.name
+                character.addChildNode(node)
+                meshNodes.append((node, slot))
+
+                if mesh.texture == "rambut" {
+                    headTop = mesh.boundsMax.y
+                    headRadius = max(0.08, (mesh.boundsMax.x - mesh.boundsMin.x) / 2)
+                    headCenterZ = (mesh.boundsMax.z + mesh.boundsMin.z) / 2
+                    headCenterY = (mesh.boundsMax.y + mesh.boundsMin.y) / 2
+                }
+                if mesh.texture == "kulit" {
+                    faceZ = mesh.boundsMax.z
+                }
+            }
+            loaded = true
+            // el FBX mira a -Z: se gira para que encare la cámara al abrir el visor
+            character.eulerAngles = SCNVector3(0, Float.pi, 0)
+        }
+    }
+
+    /// Las gafas y sus cristales comparten textura pero no material: el cristal es
+    /// translúcido y el armazón no. Se separan con una clave propia.
+    private func materialKey(for mesh: AlokMesh) -> String {
+        mesh.name.lowercased().contains("lensa") ? "\(mesh.texture).lens" : mesh.texture
+    }
+
+    private func geometry(for mesh: AlokMesh, key: String) -> SCNGeometry {
+        let vSource = SCNGeometrySource(vertices: mesh.positions)
+        let nSource = SCNGeometrySource(normals: mesh.normals)
+        let tSource = SCNGeometrySource(textureCoordinates: mesh.uvs)
+        let element = SCNGeometryElement(indices: mesh.indices, primitiveType: .triangles)
+        let geo = SCNGeometry(sources: [vSource, nSource, tSource], elements: [element])
+        geo.firstMaterial = material(for: mesh, key: key)
+        return geo
+    }
+
+    private func material(for mesh: AlokMesh, key: String) -> SCNMaterial? {
+        if let existing = materials[key] { return existing }
+
+        let m = SCNMaterial()
+        m.lightingModel = .physicallyBased
+        m.isDoubleSided = true
+        m.diffuse.contents = AlokTextureCache.shared.original(mesh.texture)
+            ?? UIColor(white: 0.55, alpha: 1)
+
+        switch mesh.texture {
+        case "kulit":
+            m.roughness.contents = 0.66
+            m.metalness.contents = 0.0
+        case "baju":
+            m.roughness.contents = 0.54
+            m.metalness.contents = 0.22
+        case "celana":
+            m.roughness.contents = 0.72
+            m.metalness.contents = 0.08
+        case "sepatu":
+            m.roughness.contents = 0.42
+            m.metalness.contents = 0.34
+        case "rambut":
+            m.roughness.contents = 0.78
+            m.metalness.contents = 0.05
+        case "kacamata":
+            m.roughness.contents = 0.16
+            m.metalness.contents = 0.92
+        default:
+            m.roughness.contents = 0.6
+            m.metalness.contents = 0.1
+        }
+
+        if key.hasSuffix(".lens") {
+            m.transparency = 0.42
+            m.roughness.contents = 0.05
+            m.metalness.contents = 0.10
+            m.isDoubleSided = true
+            m.writesToDepthBuffer = false
+        }
+
+        materials[key] = m
+        return m
+    }
+
+    private func buildAccessories() {
+        let capRadius = max(0.10, headRadius * 1.02)
+        let capY = headTop - 0.030
+
+        // gorra: media esfera achatada + visera
+        let domeGeo = SCNSphere(radius: CGFloat(capRadius))
+        domeGeo.segmentCount = 40
+        let dome = SCNNode(geometry: domeGeo)
+        dome.scale = SCNVector3(1.0, 0.52, 1.02)
+        dome.position = SCNVector3(0, capY, headCenterZ)
+
+        let brimGeo = SCNBox(width: CGFloat(capRadius * 1.42),
+                             height: 0.010,
+                             length: CGFloat(capRadius * 0.95),
+                             chamferRadius: 0.008)
+        let brim = SCNNode(geometry: brimGeo)
+        brim.position = SCNVector3(0, capY - 0.022, headCenterZ + capRadius * 0.72)
+
+        let hatRoot = SCNNode()
+        hatRoot.addChildNode(dome)
+        hatRoot.addChildNode(brim)
+        hatRoot.isHidden = true
+        character.addChildNode(hatRoot)
+        hatNode = hatRoot
+        hatBrim = brim
+
+        // mascarilla: elipsoide achatado sobre la mitad inferior de la cara
+        let maskGeo = SCNSphere(radius: CGFloat(capRadius * 0.92))
+        maskGeo.segmentCount = 32
+        let mask = SCNNode(geometry: maskGeo)
+        mask.scale = SCNVector3(1.0, 0.52, 0.52)
+        mask.position = SCNVector3(0, headCenterY - 0.035, faceZ - 0.030)
+        mask.isHidden = true
+        character.addChildNode(mask)
+        maskNode = mask
+
+        // maquillaje: banda fina a la altura de los ojos
+        let makeGeo = SCNBox(width: CGFloat(capRadius * 1.55),
+                             height: 0.024,
+                             length: 0.012,
+                             chamferRadius: 0.006)
+        let make = SCNNode(geometry: makeGeo)
+        make.position = SCNVector3(0, headCenterY + 0.048, faceZ + 0.006)
+        make.isHidden = true
+        character.addChildNode(make)
+        makeupNode = make
+
+        for m in [dome, brim, mask, make] {
+            m.geometry?.firstMaterial = accessoryMaterial()
+        }
+    }
+
+    private func accessoryMaterial() -> SCNMaterial {
+        let m = SCNMaterial()
+        m.lightingModel = .physicallyBased
+        m.diffuse.contents = UIColor(red: 0.85, green: 0.12, blue: 0.18, alpha: 1)
+        m.roughness.contents = 0.34
+        m.metalness.contents = 0.35
+        m.isDoubleSided = true
+        return m
     }
 
     // MARK: Aplicar selección
@@ -391,7 +405,7 @@ final class AlokRig {
     func setAutoRotate(_ on: Bool) {
         if on {
             if character.action(forKey: "spin") == nil {
-                let spin = SCNAction.rotateBy(x: 0, y: CGFloat.pi * 2, z: 0, duration: 24)
+                let spin = SCNAction.rotateBy(x: 0, y: CGFloat.pi * 2, z: 0, duration: 26)
                 character.runAction(.repeatForever(spin), forKey: "spin")
             }
         } else {
@@ -399,72 +413,103 @@ final class AlokRig {
         }
     }
 
-    func apply(_ selection: [String: WardrobeItem]) {
-        var shirt = UIColor(red: 0.20, green: 0.20, blue: 0.23, alpha: 1)
-        var pants = UIColor(red: 0.16, green: 0.18, blue: 0.24, alpha: 1)
-        var shoes = UIColor(red: 0.10, green: 0.10, blue: 0.12, alpha: 1)
-        var hair = UIColor(red: 0.13, green: 0.10, blue: 0.09, alpha: 1)
-        var hat: UIColor? = nil
-        var mask: UIColor? = nil
-        var makeup: UIColor? = nil
+    /// Ranura -> texturas que hay que recolorear.
+    private func tints(for selection: [String: WardrobeItem]) -> [String: UIColor] {
+        var map: [String: UIColor] = [:]
 
-        // traje completo: pinta las tres piezas base
-        for key in ["tailor", "bundle", "set", "outfit", "suite"] {
-            if let outfit = selection[key] {
-                shirt = WardrobePalette.color(outfit.identity)
-                pants = WardrobePalette.accent(outfit.identity)
-                shoes = WardrobePalette.color(outfit.identity)
+        // primero el traje completo, luego las piezas sueltas mandan sobre él
+        for (part, item) in selection {
+            switch part {
+            case "tailor", "bundle", "set", "outfit", "suite", "suit":
+                let c = WardrobePalette.color(item.identity)
+                map["baju"] = c
+                map["celana"] = c
+                map["sepatu"] = c
+            default:
                 break
             }
         }
-        if let s = selection["shirt"] ?? selection["top"] {
-            shirt = WardrobePalette.color(s.identity)
+        for (part, item) in selection {
+            let c = WardrobePalette.color(item.identity)
+            switch part {
+            case "shirt", "top", "tshirt", "jacket", "coat", "vest":
+                map["baju"] = c
+            case "pants", "bottom", "shorts", "skirt":
+                map["celana"] = c
+            case "shoe", "shoes", "boots", "sneaker", "footwear":
+                map["sepatu"] = c
+            case "hair":
+                map["rambut"] = c
+            default:
+                break
+            }
         }
-        if let p = selection["pants"] ?? selection["bottom"] {
-            pants = WardrobePalette.color(p.identity)
-        }
-        if let sh = selection["shoe"] ?? selection["shoes"] {
-            shoes = WardrobePalette.color(sh.identity)
-        }
-        if let h = selection["hair"] { hair = WardrobePalette.color(h.identity) }
-        if let h = selection["hat"] ?? selection["head"] { hat = WardrobePalette.color(h.identity) }
-        if let m = selection["mask"] { mask = WardrobePalette.color(m.identity) }
-        if let f = selection["face"] ?? selection["makeup"] {
-            makeup = WardrobePalette.accent(f.identity)
-        }
+        return map
+    }
 
+    func apply(_ selection: [String: WardrobeItem]) {
+        guard loaded else { return }
+
+        let map = tints(for: selection)
+        generation += 1
+        let token = generation
+
+        let hat = selection["hat"] ?? selection["head"] ?? selection["helmet"] ?? selection["cap"]
+        let mask = selection["mask"] ?? selection["facemask"]
+        let makeup = selection["face"] ?? selection["faces"] ?? selection["makeup"] ?? selection["paint"]
+
+        // accesorios (baratos: solo se mueven/colorean)
         SCNTransaction.begin()
-        SCNTransaction.animationDuration = 0.26
-
-        mats["shirt"]?.diffuse.contents = shirt
-        mats["pants"]?.diffuse.contents = pants
-        mats["shoe"]?.diffuse.contents = shoes
-        mats["hair"]?.diffuse.contents = hair
-
-        if let hatColor = hat {
-            mats["hat"]?.diffuse.contents = hatColor
-            nodes["hat"]?.isHidden = false
-            nodes["hatBrim"]?.isHidden = false
-        } else {
-            nodes["hat"]?.isHidden = true
-            nodes["hatBrim"]?.isHidden = true
+        SCNTransaction.animationDuration = 0.22
+        hatNode?.isHidden = (hat == nil)
+        maskNode?.isHidden = (mask == nil)
+        makeupNode?.isHidden = (makeup == nil)
+        if let hat, let mat = hatNode?.childNodes.first?.geometry?.firstMaterial {
+            mat.diffuse.contents = WardrobePalette.color(hat.identity)
+            hatBrim?.geometry?.firstMaterial?.diffuse.contents = WardrobePalette.accent(hat.identity)
         }
-
-        if let maskColor = mask {
-            mats["mask"]?.diffuse.contents = maskColor
-            nodes["mask"]?.isHidden = false
-        } else {
-            nodes["mask"]?.isHidden = true
+        if let mask {
+            maskNode?.geometry?.firstMaterial?.diffuse.contents = WardrobePalette.color(mask.identity)
         }
-
-        if let makeupColor = makeup {
-            mats["makeup"]?.diffuse.contents = makeupColor
-            mats["makeup"]?.emission.contents = makeupColor.withAlphaComponent(0.30)
-            nodes["makeup"]?.isHidden = false
-        } else {
-            nodes["makeup"]?.isHidden = true
+        if let makeup {
+            let c = WardrobePalette.accent(makeup.identity)
+            if let mat = makeupNode?.geometry?.firstMaterial {
+                mat.diffuse.contents = c
+                mat.emission.contents = c
+            }
         }
-
         SCNTransaction.commit()
+
+        // texturas: si no hay nada elegido se usan las originales (sin coste)
+        if map.isEmpty {
+            SCNTransaction.begin()
+            SCNTransaction.animationDuration = 0.20
+            for entry in meshNodes {
+                guard let mat = materials[entry.key],
+                      let img = AlokTextureCache.shared.original(entry.key) else { continue }
+                mat.diffuse.contents = img
+            }
+            SCNTransaction.commit()
+            return
+        }
+
+        let nodes = meshNodes
+        tintQueue.async { [weak self] in
+            var images: [String: UIImage] = [:]
+            for (key, color) in map {
+                if let img = AlokTextureCache.shared.image(key, tint: color) { images[key] = img }
+            }
+            DispatchQueue.main.async {
+                guard let self, self.generation == token else { return }
+                SCNTransaction.begin()
+                SCNTransaction.animationDuration = 0.18
+                for entry in nodes {
+                    guard let mat = self.materials[entry.key],
+                          let img = images[entry.key] ?? AlokTextureCache.shared.original(entry.key) else { continue }
+                    mat.diffuse.contents = img
+                }
+                SCNTransaction.commit()
+            }
+        }
     }
 }

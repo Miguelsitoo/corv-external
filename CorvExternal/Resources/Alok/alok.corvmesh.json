@@ -1,0 +1,58 @@
+[
+  {
+    "name": "baju\u0000\u0001Geometry",
+    "model": "baju\u0000\u0001Model",
+    "material": "Tex_0081_0.dds\u0000\u0001Material",
+    "texture": "baju",
+    "vertices": 9903,
+    "triangles": 3301
+  },
+  {
+    "name": "celana\u0000\u0001Geometry",
+    "model": "celana\u0000\u0001Model",
+    "material": "Tex_0078_0.dds\u0000\u0001Material",
+    "texture": "celana",
+    "vertices": 4011,
+    "triangles": 1337
+  },
+  {
+    "name": "kulit\u0000\u0001Geometry",
+    "model": "kulit\u0000\u0001Model",
+    "material": "Tex_0084_0.dds\u0000\u0001Material",
+    "texture": "kulit",
+    "vertices": 8046,
+    "triangles": 2682
+  },
+  {
+    "name": "rambut\u0000\u0001Geometry",
+    "model": "rambut\u0000\u0001Model",
+    "material": "Tex_0091_0.dds\u0000\u0001Material",
+    "texture": "rambut",
+    "vertices": 7434,
+    "triangles": 2478
+  },
+  {
+    "name": "kacamata\u0000\u0001Geometry",
+    "model": "kacamata\u0000\u0001Model",
+    "material": "Tex_0087_0.dds\u0000\u0001Material",
+    "texture": "kacamata",
+    "vertices": 1788,
+    "triangles": 596
+  },
+  {
+    "name": "seaptu\u0000\u0001Geometry",
+    "model": "seaptu\u0000\u0001Model",
+    "material": "Tex_0075_0.dds\u0000\u0001Material",
+    "texture": "sepatu",
+    "vertices": 2670,
+    "triangles": 890
+  },
+  {
+    "name": "lensa kacamata\u0000\u0001Geometry",
+    "model": "lensa kacamata\u0000\u0001Model",
+    "material": "Tex_0087_0.dds.001\u0000\u0001Material",
+    "texture": "kacamata",
+    "vertices": 168,
+    "triangles": 56
+  }
+]

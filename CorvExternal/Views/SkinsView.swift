@@ -2,7 +2,7 @@
 //  SkinsView.swift — apartado 3: Skins
 //
 //  Todo lo que se ve está conectado a algo real:
-//    · el visor 3D cambia con la selección (SceneKit, sin reiniciar)
+//    · el visor 3D usa la malla de alok.corvmesh (modelo original, no primitivas)
 //    · las 7 categorías salen del catálogo escaneado del contenedor del juego
 //    · cada prenda muestra su ID real (idol54, blackdress26, nb1re_ct_white …)
 //    · Inject escribe bytes en el contenedor y Restablecer los devuelve
@@ -24,38 +24,38 @@ struct SkinsContent: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 16) {
+                    CorvScreenHeader(overline: "Corv External", title: "Skins",
+                                     subtitle: "Armario real del contenedor") {
+                        Button { store.refresh(container: engine.target, force: true) } label: {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(Theme.ink)
+                                .frame(width: 42, height: 42)
+                                .background(Circle().fill(Theme.surface))
+                                .overlay(Circle().stroke(Theme.hairline, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
                     viewerCard
                     categoryBar
                     searchBar
                     itemsPanel
-                    selectedPanel
+                    selectionPanel
                     actionBar
                     statusLine
                 }
-                .padding(.horizontal, 14)
-                .padding(.top, 4)
-                .padding(.bottom, 10)
+                .padding(.horizontal, Theme.gutter)
+                .padding(.top, 8)
+                .padding(.bottom, 96)
             }
-            .background(Theme.surfaceAlt.ignoresSafeArea())
+            .background(CorvScreenBackground())
             .navigationTitle("")
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text("Skins").font(Theme.titleFont).foregroundStyle(Theme.ink)
-                }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        store.refresh(container: engine.target)
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .onAppear { store.refresh(container: engine.target) }
-            .sheet(isPresented: $showLog) {
-                WardrobeLogSheet(store: store)
-            }
+            .sheet(isPresented: $showLog) { WardrobeLogSheet(store: store) }
         }
     }
 
@@ -63,18 +63,24 @@ struct SkinsContent: View {
 
     private var viewerCard: some View {
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(LinearGradient(colors: [Color(red: 0.055, green: 0.06, blue: 0.09),
-                                              Color(red: 0.11, green: 0.11, blue: 0.15)],
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .fill(LinearGradient(colors: [Color(red: 0.075, green: 0.078, blue: 0.105),
+                                              Color(red: 0.035, green: 0.035, blue: 0.045)],
                                      startPoint: .top, endPoint: .bottom))
 
-            RadialGradient(colors: [Color.white.opacity(0.10), Color.clear],
-                           center: .init(x: 0.5, y: 0.35),
-                           startRadius: 8, endRadius: 260)
+            RadialGradient(colors: [Color.white.opacity(0.13), Color.clear],
+                           center: .init(x: 0.5, y: 0.30),
+                           startRadius: 6, endRadius: 290)
+                .allowsHitTesting(false)
+
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .fill(RadialGradient(colors: [Theme.accent.opacity(0.16), Color.clear],
+                                     center: .init(x: 0.5, y: 1.0),
+                                     startRadius: 4, endRadius: 240))
                 .allowsHitTesting(false)
 
             AlokSceneView(selection: store.selection)
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top) {
@@ -88,36 +94,46 @@ struct SkinsContent: View {
             .padding(14)
             .allowsHitTesting(false)
         }
-        .frame(height: 400)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .frame(height: 430)
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .stroke(Color.white.opacity(0.10), lineWidth: 1)
         )
-        .shadow(color: Color.black.opacity(0.18), radius: 18, x: 0, y: 10)
+        .shadow(color: Color.black.opacity(0.22), radius: 22, x: 0, y: 12)
     }
 
     private var badge: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 3) {
             Text("ALOK")
-                .font(.system(size: 17, weight: .heavy, design: .rounded))
+                .font(.system(size: 18, weight: .heavy, design: .rounded))
                 .foregroundStyle(.white)
-            Text("vista previa en vivo")
-                .font(.system(size: 10, weight: .medium, design: .rounded))
-                .foregroundStyle(Color.white.opacity(0.55))
+            Text("modelo original · alok.fbx")
+                .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                .foregroundStyle(Color.white.opacity(0.5))
         }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .fill(Color.black.opacity(0.28))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .stroke(Color.white.opacity(0.10), lineWidth: 1)
+        )
     }
 
     private var counterBadge: some View {
         HStack(spacing: 5) {
             Image(systemName: "cube.fill")
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: 9, weight: .semibold))
             Text("\(store.selectedCount)/7")
                 .font(.system(size: 11, weight: .bold, design: .rounded))
         }
         .foregroundStyle(.white)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 5)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
         .background(Capsule().fill(Color.white.opacity(0.14)))
     }
 
@@ -131,8 +147,8 @@ struct SkinsContent: View {
                 if chips.isEmpty {
                     Text("Sin prendas elegidas · toca una tarjeta")
                         .font(.system(size: 10.5, weight: .medium, design: .rounded))
-                        .foregroundStyle(Color.white.opacity(0.5))
-                        .padding(.vertical, 5)
+                        .foregroundStyle(Color.white.opacity(0.55))
+                        .padding(.vertical, 6)
                 } else {
                     ForEach(Array(chips.enumerated()), id: \.offset) { pair in
                         HStack(spacing: 4) {
@@ -143,14 +159,14 @@ struct SkinsContent: View {
                                 .lineLimit(1)
                         }
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 6)
                         .background(Capsule().fill(Color.white.opacity(0.16)))
                     }
                 }
             }
         }
-        .frame(height: 26)
+        .frame(height: 28)
     }
 
     // MARK: Categorías
@@ -165,127 +181,106 @@ struct SkinsContent: View {
                             store.category = c
                         }
                     } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: c.icon)
-                                .font(.system(size: 16, weight: .semibold))
-                            Text(c.title)
-                                .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                                .lineLimit(1)
-                            Text("\(store.count(for: c))")
-                                .font(.system(size: 9, weight: .bold, design: .rounded))
-                                .opacity(0.7)
-                        }
-                        .foregroundStyle(active ? Color.white : Theme.inkSoft)
-                        .frame(width: 66, height: 68)
-                        .background(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(active ? Theme.pill : Theme.surface)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .stroke(active ? Color.clear : Theme.hairline, lineWidth: 1)
-                        )
+                        CorvChip(title: c.title, icon: c.icon, count: store.count(for: c), active: active)
                     }
                     .buttonStyle(.plain)
                 }
             }
             .padding(.vertical, 2)
+            .padding(.horizontal, 2)
         }
     }
 
     // MARK: Búsqueda
 
     private var searchBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 9) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Theme.inkSoft)
+                .foregroundStyle(Theme.inkFaint)
             TextField("Buscar por ID (idol54, blackdress, white…)", text: $store.search)
-                .font(.system(size: 13, weight: .regular, design: .rounded))
+                .font(Theme.bodyFont)
                 .foregroundStyle(Theme.ink)
                 .autocorrectionDisabled(true)
                 .textInputAutocapitalization(.never)
             if !store.search.isEmpty {
-                Button {
-                    store.search = ""
-                } label: {
+                Button { store.search = "" } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(Theme.inkSoft)
+                        .foregroundStyle(Theme.inkFaint)
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 13)
+        .padding(.vertical, 11)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface)
+            RoundedRectangle(cornerRadius: Theme.radiusSmall, style: .continuous)
+                .fill(Theme.surface)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.hairline, lineWidth: 1)
+            RoundedRectangle(cornerRadius: Theme.radiusSmall, style: .continuous)
+                .stroke(Theme.hairline, lineWidth: 1)
         )
     }
 
     // MARK: Lista de prendas
 
     private var itemsPanel: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(store.category.title)
-                    .font(Theme.headFont)
-                    .foregroundStyle(Theme.ink)
-                Text("\(items.count) disponibles")
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(Theme.inkSoft)
-                Spacer()
-                if store.selected(for: store.category) != nil {
-                    Button("Quitar") { store.clear(store.category) }
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.accent)
-                }
-            }
-
-            if items.isEmpty {
-                HStack(spacing: 10) {
-                    Image(systemName: "tray")
-                        .font(.system(size: 20, weight: .light))
-                        .foregroundStyle(Theme.inkSoft)
-                    Text(emptyMessage)
-                        .font(Theme.bodyFont)
-                        .foregroundStyle(Theme.inkSoft)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.vertical, 14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 10) {
-                        ForEach(items) { item in
-                            itemCard(item)
-                        }
+        CorvCard {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(store.category.title)
+                        .font(Theme.headFont)
+                        .foregroundStyle(Theme.ink)
+                    CorvBadge(text: "\(items.count)")
+                    Spacer(minLength: 0)
+                    if store.selected(for: store.category) != nil {
+                        Button("Quitar") { store.clear(store.category) }
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Theme.accent)
                     }
-                    .padding(.vertical, 2)
                 }
-                .frame(height: 132)
+
+                if items.isEmpty {
+                    emptyPanel
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: 10) {
+                            ForEach(items) { item in
+                                itemCard(item)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                        .padding(.horizontal, 2)
+                    }
+                    .frame(height: 138)
+                }
             }
         }
-        .padding(14)
+    }
+
+    private var emptyPanel: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "tray")
+                .font(.system(size: 18, weight: .light))
+                .foregroundStyle(Theme.inkFaint)
+            Text(emptyMessage)
+                .font(Theme.bodyFont)
+                .foregroundStyle(Theme.inkSoft)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.surface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.hairline, lineWidth: 1)
-        )
     }
 
     private var emptyMessage: String {
         if store.catalog.isEmpty {
-            return "El catálogo está vacío: el contenedor del juego no expone avatarassets. Comprueba en Config que la app esté instalada con acceso de fichero (TrollStore) y pulsa el botón de recargar."
+            return "El catálogo está vacío: el contenedor no expone ninguna carpeta avatarassets. Comprueba en Settings que la app tenga acceso de fichero (TrollStore) y vuelve a escanear."
         }
         if !store.search.isEmpty {
             return "Ningún ID coincide con «\(store.search)» en \(store.category.title)."
         }
-        return "Esta instalación del juego no trae bundles de \(store.category.title.lowercased()) en cache. Free Fire los descarga desde el CDN: entra al juego, abre el armario y vuelve a escanear."
+        return "Esta instalación del juego no tiene bundles de \(store.category.title.lowercased()) sin empaquetar. Entra al juego, abre el armario y vuelve a escanear."
     }
 
     private func itemCard(_ item: WardrobeItem) -> some View {
@@ -295,120 +290,121 @@ struct SkinsContent: View {
                 store.select(item)
             }
         } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+            VStack(alignment: .leading, spacing: 7) {
+                ZStack(alignment: .topTrailing) {
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
                         .fill(LinearGradient(colors: [WardrobePalette.swiftUIColor(item.identity),
                                                       WardrobePalette.swiftAccent(item.identity)],
                                              startPoint: .topLeading, endPoint: .bottomTrailing))
                     Image(systemName: item.category.icon)
-                        .font(.system(size: 20, weight: .semibold))
+                        .font(.system(size: 19, weight: .semibold))
                         .foregroundStyle(Color.white.opacity(0.92))
                         .shadow(color: Color.black.opacity(0.25), radius: 3, x: 0, y: 1)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+
                     if selected {
-                        VStack {
-                            HStack {
-                                Spacer()
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.system(size: 15, weight: .bold))
-                                    .foregroundStyle(.white)
-                                    .shadow(color: .black.opacity(0.3), radius: 2)
-                            }
-                            Spacer()
-                        }
-                        .padding(5)
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.white)
+                            .shadow(color: .black.opacity(0.35), radius: 2)
+                            .padding(6)
                     }
                 }
-                .frame(height: 62)
+                .frame(height: 66)
 
                 Text(item.shortID)
                     .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
-                Text(item.gender)
-                    .font(.system(size: 9, weight: .medium, design: .rounded))
-                    .foregroundStyle(Theme.inkSoft)
-                    .lineLimit(1)
+
+                HStack(spacing: 4) {
+                    Text(item.gender)
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.inkFaint)
+                    Text("·")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Theme.inkFaint)
+                    Text("\(item.assets.count) arch.")
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.inkFaint)
+                }
+                .lineLimit(1)
             }
-            .padding(7)
-            .frame(width: 104, height: 128, alignment: .topLeading)
+            .padding(8)
+            .frame(width: 112, height: 134, alignment: .topLeading)
             .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(selected ? Theme.surfaceAlt : Theme.surface)
+                RoundedRectangle(cornerRadius: Theme.radiusSmall, style: .continuous)
+                    .fill(selected ? Theme.surfaceSunken : Theme.surface)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.radiusSmall, style: .continuous)
                     .stroke(selected ? Theme.ink : Theme.hairline, lineWidth: selected ? 1.5 : 1)
             )
         }
         .buttonStyle(.plain)
     }
 
-    // MARK: Selección actual (con rutas reales)
+    // MARK: Selección
 
-    private var selectedPanel: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Selección")
-                    .font(Theme.headFont)
-                    .foregroundStyle(Theme.ink)
-                Spacer()
-                if !store.selection.isEmpty {
-                    Button("Vaciar") { store.clearAll() }
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.inkSoft)
+    private var selectionPanel: some View {
+        CorvCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Selección")
+                        .font(Theme.headFont)
+                        .foregroundStyle(Theme.ink)
+                    if !store.selection.isEmpty {
+                        CorvBadge(text: "\(store.selectedCount)", filled: true)
+                    }
+                    Spacer()
+                    if !store.selection.isEmpty {
+                        Button("Vaciar") { store.clearAll() }
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Theme.inkSoft)
+                    }
                 }
-            }
-            if store.selection.isEmpty {
-                Text("Nada elegido. Toca una prenda arriba: el modelo 3D se actualiza al instante.")
-                    .font(Theme.bodyFont)
-                    .foregroundStyle(Theme.inkSoft)
-            } else {
-                ForEach(WardrobeCategory.allCases) { c in
-                    if let item = store.selected(for: c) {
-                        HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: c.icon)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Theme.ink)
-                                .frame(width: 16)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text("\(c.title) · \(item.shortID)")
-                                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+
+                if store.selection.isEmpty {
+                    Text("Nada elegido. Toca una prenda: el modelo se recolorea al instante, sin reiniciar el apartado.")
+                        .font(Theme.bodyFont)
+                        .foregroundStyle(Theme.inkFaint)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    ForEach(WardrobeCategory.allCases) { c in
+                        if let item = store.selected(for: c) {
+                            HStack(alignment: .top, spacing: 9) {
+                                Image(systemName: c.icon)
+                                    .font(.system(size: 11, weight: .semibold))
                                     .foregroundStyle(Theme.ink)
-                                Text(item.assets.first?.path ?? "sin ruta")
-                                    .font(.system(size: 9, design: .monospaced))
-                                    .foregroundStyle(Theme.inkSoft)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
+                                    .frame(width: 18)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(c.title) · \(item.shortID)")
+                                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                        .foregroundStyle(Theme.ink)
+                                    Text(item.assets.first?.path ?? "sin ruta")
+                                        .font(.system(size: 9, design: .monospaced))
+                                        .foregroundStyle(Theme.inkFaint)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                }
+                                Spacer(minLength: 0)
                             }
-                            Spacer(minLength: 0)
                         }
                     }
                 }
             }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.surface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.hairline, lineWidth: 1)
-        )
     }
 
     // MARK: Botones
 
     private var actionBar: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             HStack(spacing: 10) {
                 Button {
                     store.inject(container: engine.target)
                 } label: {
-                    HStack(spacing: 7) {
-                        Image(systemName: "arrow.down.circle.fill")
-                        Text("Inject")
-                    }
+                    Label("Inject", systemImage: "arrow.down.circle.fill")
                 }
                 .buttonStyle(CorvButtonStyle(kind: .primary))
                 .disabled(store.busy != nil || store.selection.isEmpty)
@@ -417,58 +413,55 @@ struct SkinsContent: View {
                 Button {
                     store.restore(container: engine.target)
                 } label: {
-                    HStack(spacing: 7) {
-                        Image(systemName: "arrow.uturn.backward.circle")
-                        Text("Restablecer")
-                    }
+                    Label("Restablecer", systemImage: "arrow.uturn.backward.circle")
                 }
                 .buttonStyle(CorvButtonStyle(kind: .danger))
                 .disabled(store.busy != nil)
             }
+
             if let busy = store.busy {
                 HStack(spacing: 8) {
-                    ProgressView().tint(Theme.ink)
+                    ProgressView().tint(Theme.ink).scaleEffect(0.85)
                     Text(busy)
-                        .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                        .font(Theme.captionFont)
                         .foregroundStyle(Theme.inkSoft)
                 }
-                .padding(.top, 2)
             }
         }
     }
 
     private var statusLine: some View {
-        Button {
-            showLog = true
-        } label: {
-            HStack(spacing: 8) {
+        Button { showLog = true } label: {
+            HStack(spacing: 9) {
                 Circle()
-                    .fill(store.catalog.isEmpty ? Theme.accent : Color.green)
+                    .fill(store.catalog.isEmpty ? Theme.accent : Color(red: 0.20, green: 0.72, blue: 0.42))
                     .frame(width: 7, height: 7)
                 Text(store.status)
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .font(Theme.captionFont)
                     .foregroundStyle(Theme.inkSoft)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(Theme.inkSoft)
+                    .foregroundStyle(Theme.inkFaint)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 11)
             .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface)
+                RoundedRectangle(cornerRadius: Theme.radiusSmall, style: .continuous)
+                    .fill(Theme.surface)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.hairline, lineWidth: 1)
+                RoundedRectangle(cornerRadius: Theme.radiusSmall, style: .continuous)
+                    .stroke(Theme.hairline, lineWidth: 1)
             )
         }
         .buttonStyle(.plain)
     }
 }
 
-// MARK: - Registro del apartado
+// MARK: - Actividad
 
 struct WardrobeLogSheet: View {
     @ObservedObject var store: WardrobeStore
@@ -481,19 +474,24 @@ struct WardrobeLogSheet: View {
                     Text("Sin actividad todavía.")
                         .font(Theme.bodyFont)
                         .foregroundStyle(Theme.inkSoft)
+                        .listRowBackground(Theme.surface)
                 } else {
                     ForEach(store.log, id: \.self) { line in
                         Text(line)
                             .font(.system(size: 10.5, design: .monospaced))
                             .foregroundStyle(Theme.ink)
+                            .listRowBackground(Theme.surface)
                     }
                 }
             }
             .listStyle(.plain)
+            .background(Theme.surfaceAlt)
             .navigationTitle("Actividad")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Cerrar") { dismiss() }
+                        .foregroundStyle(Theme.ink)
                 }
             }
         }
