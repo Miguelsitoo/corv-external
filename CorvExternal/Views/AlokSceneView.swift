@@ -267,14 +267,16 @@ final class AlokRig {
                     headRadius = max(0.08, (mesh.boundsMax.x - mesh.boundsMin.x) / 2)
                     headCenterZ = (mesh.boundsMax.z + mesh.boundsMin.z) / 2
                     headCenterY = (mesh.boundsMax.y + mesh.boundsMin.y) / 2
-                }
-                if mesh.texture == "kulit" {
-                    faceZ = mesh.boundsMax.z
+                    // La cara está en +Z (verificado rasterizando la malla con cada malla
+                    // en un color: las gafas y los cristales caen sobre los ojos, y las
+                    // botas apuntan a +Z). El pelo da el centro y el radio de la cabeza.
+                    faceZ = headCenterZ + headRadius * 1.25
                 }
             }
             loaded = true
-            // el FBX mira a -Z: se gira para que encare la cámara al abrir el visor
-            character.eulerAngles = SCNVector3(0, Float.pi, 0)
+            // El modelo ya mira a +Z, que es donde está la cámara: no se gira nada.
+            // (Girarlo π enseñaba la espalda del abrigo.)
+            character.eulerAngles = SCNVector3(0, 0, 0)
         }
     }
 
@@ -365,12 +367,12 @@ final class AlokRig {
         hatNode = hatRoot
         hatBrim = brim
 
-        // mascarilla: elipsoide achatado sobre la mitad inferior de la cara
+        // mascarilla: elipsoide achatado sobre la mitad inferior de la cara (+Z)
         let maskGeo = SCNSphere(radius: CGFloat(capRadius * 0.92))
         maskGeo.segmentCount = 32
         let mask = SCNNode(geometry: maskGeo)
         mask.scale = SCNVector3(1.0, 0.52, 0.52)
-        mask.position = SCNVector3(0, headCenterY - 0.035, faceZ - 0.030)
+        mask.position = SCNVector3(0, headCenterY - 0.075, faceZ - 0.030)
         mask.isHidden = true
         character.addChildNode(mask)
         maskNode = mask
@@ -381,7 +383,7 @@ final class AlokRig {
                              length: 0.012,
                              chamferRadius: 0.006)
         let make = SCNNode(geometry: makeGeo)
-        make.position = SCNVector3(0, headCenterY + 0.048, faceZ + 0.006)
+        make.position = SCNVector3(0, headCenterY - 0.052, faceZ + 0.004)
         make.isHidden = true
         character.addChildNode(make)
         makeupNode = make

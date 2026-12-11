@@ -86,9 +86,17 @@ enum AlokModel {
             func f32() throws -> Float {
                 Float(bitPattern: try u32())
             }
+            /// El escritor guarda la longitud en **u16**, no en u32: leer 4 bytes aquí
+            /// desplazaría el cursor 2 bytes por cadena y toda la malla saldría basura.
+            func u16() throws -> UInt16 {
+                guard offset + 2 <= raw.count else { throw AlokModelError.truncated("u16@\(offset)") }
+                let b0 = UInt16(raw[offset])
+                let b1 = UInt16(raw[offset + 1])
+                offset += 2
+                return b0 | (b1 << 8)
+            }
             func text() throws -> String {
-                let header = try u32()
-                let n = Int(header & 0xFFFF)
+                let n = Int(try u16())
                 guard n >= 0, offset + n <= raw.count else { throw AlokModelError.truncated("texto") }
                 let slice = UnsafeRawBufferPointer(rebasing: raw[offset..<offset + n])
                 offset += n

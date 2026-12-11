@@ -151,7 +151,7 @@ enum WardrobeScanner {
             containerRoot.appendingPathComponent("Library/Application Support", isDirectory: true)
         ]
         for seed in seeds where fm.fileExists(atPath: seed.path) {
-            for root in findAvatarRoots(in: seed, limit: 96) where !seenRoots.contains(root.path) {
+            for root in findAvatarRoots(in: seed, limit: 4096) where !seenRoots.contains(root.path) {
                 seenRoots.insert(root.path)
                 roots.append(root)
             }
