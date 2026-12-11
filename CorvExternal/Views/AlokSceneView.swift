@@ -127,6 +127,7 @@ final class AlokRig {
 
     private let tintQueue = DispatchQueue(label: "corv.alok.tint", qos: .userInitiated)
     private var generation = 0
+    private var lastSignature = ""
 
     init() {
         buildEnvironment()
@@ -449,6 +450,12 @@ final class AlokRig {
 
     func apply(_ selection: [String: WardrobeItem]) {
         guard loaded else { return }
+
+        let signature = selection.map { "\($0.key)=\($0.value.id)" }
+            .sorted()
+            .joined(separator: "|")
+        guard signature != lastSignature else { return }
+        lastSignature = signature
 
         let map = tints(for: selection)
         generation += 1

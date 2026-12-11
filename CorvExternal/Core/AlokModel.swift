@@ -87,7 +87,8 @@ enum AlokModel {
                 Float(bitPattern: try u32())
             }
             func text() throws -> String {
-                let n = Int(try u32() & 0xFFFF)
+                let header = try u32()
+                let n = Int(header & 0xFFFF)
                 guard n >= 0, offset + n <= raw.count else { throw AlokModelError.truncated("texto") }
                 let slice = UnsafeRawBufferPointer(rebasing: raw[offset..<offset + n])
                 offset += n

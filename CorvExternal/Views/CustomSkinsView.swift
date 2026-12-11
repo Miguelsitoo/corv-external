@@ -5,6 +5,7 @@
 //  Settings; aquí se explica el formato y se importa sin salir del apartado.
 //
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 struct CustomSkinsView: View {
