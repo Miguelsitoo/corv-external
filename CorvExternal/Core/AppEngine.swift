@@ -9,7 +9,12 @@ final class AppEngine: ObservableObject {
 
     // Catálogo de apps
     @Published var containers: [AppContainer] = []
-    @Published var selectedBundleID: String = "com.dts.freefireth"
+    @Published var selectedBundleID: String = "com.dts.freefireth" {
+        didSet {
+            // cambiar de app objetivo vuelve a indexar su armario
+            if oldValue != selectedBundleID { wardrobe.refresh(container: target) }
+        }
+    }
 
     // Paquetes y proyectos
     @Published var packages: [PatchPackage] = []
@@ -29,6 +34,7 @@ final class AppEngine: ObservableObject {
     let engine = PatchEngine()
     let catalog = SkinCatalog()
     let config = ConfigStore()
+    let wardrobe = WardrobeStore()
 
     init() {
         refreshContainers()
@@ -51,6 +57,7 @@ final class AppEngine: ObservableObject {
         } catch {
             note("catálogo: \(error.localizedDescription)")
         }
+        wardrobe.refresh(container: target)
     }
 
     func refreshPackages() {
