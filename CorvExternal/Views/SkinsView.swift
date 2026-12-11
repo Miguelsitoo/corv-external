@@ -40,6 +40,7 @@ struct SkinsContent: View {
                     }
 
                     viewerCard
+                    catalogStrip
                     categoryBar
                     searchBar
                     itemsPanel
@@ -93,6 +94,24 @@ struct SkinsContent: View {
             }
             .padding(14)
             .allowsHitTesting(false)
+
+            if !AlokModel.isReady {
+                Text(AlokModel.describe)
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(3)
+                    .padding(11)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                            .fill(Theme.accent.opacity(0.92))
+                    )
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 46)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .allowsHitTesting(false)
+            }
         }
         .frame(height: 430)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
@@ -108,9 +127,9 @@ struct SkinsContent: View {
             Text("ALOK")
                 .font(.system(size: 18, weight: .heavy, design: .rounded))
                 .foregroundStyle(.white)
-            Text("modelo original · alok.fbx")
+            Text(AlokModel.isReady ? "modelo original · alok.fbx" : "modelo no cargado")
                 .font(.system(size: 9.5, weight: .medium, design: .rounded))
-                .foregroundStyle(Color.white.opacity(0.5))
+                .foregroundStyle(AlokModel.isReady ? Color.white.opacity(0.5) : Theme.accent)
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 8)
@@ -167,6 +186,45 @@ struct SkinsContent: View {
             }
         }
         .frame(height: 28)
+    }
+
+    // MARK: Resumen del catálogo
+
+    private var catalogStrip: some View {
+        let assets = store.catalog.reduce(0) { $0 + $1.assets.count }
+        return HStack(spacing: 8) {
+            catalogStat(value: "\(store.catalog.count)", label: "prendas", icon: "square.grid.2x2")
+            catalogStat(value: "\(assets)", label: "archivos", icon: "doc.on.doc")
+            catalogStat(value: "\(store.count(for: store.category))", label: store.category.title.lowercased(), icon: store.category.icon)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func catalogStat(value: String, label: String, icon: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Theme.inkFaint)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(value)
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundStyle(Theme.ink)
+                Text(label)
+                    .font(.system(size: 8.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.inkFaint)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.radiusSmall, style: .continuous)
+                .fill(Theme.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.radiusSmall, style: .continuous)
+                .stroke(Theme.hairline, lineWidth: 1)
+        )
     }
 
     // MARK: Categorías
@@ -275,7 +333,10 @@ struct SkinsContent: View {
 
     private var emptyMessage: String {
         if store.catalog.isEmpty {
-            return "El catálogo está vacío: el contenedor no expone ninguna carpeta avatarassets. Comprueba en Settings que la app tenga acceso de fichero (TrollStore) y vuelve a escanear."
+            if engine.kernelStatus?.isOK != true {
+                return "El catálogo está vacío porque todavía no hay acceso al contenedor. En Settings pulsa «Ejecutar acceso» (bad_query / kernel) y vuelve a escanear."
+            }
+            return "El contenedor no expone ninguna carpeta avatarassets legible. Abre el juego, entra al armario para que descargue los bundles y vuelve a escanear."
         }
         if !store.search.isEmpty {
             return "Ningún ID coincide con «\(store.search)» en \(store.category.title)."

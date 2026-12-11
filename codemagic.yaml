@@ -47,6 +47,23 @@ workflows:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             ENABLE_BITCODE=NO \
             build
+      - name: Verificar bundle
+        script: |
+          # El visor 3D sale vacío si el .corvmesh o las texturas no llegan al
+          # .app: aquí se corta el build en vez de entregar un .ipa ciego.
+          set -e
+          APP="build/DerivedData/Build/Products/Release-iphoneos/$APP_NAME.app"
+          fail=0
+          for f in alok.corvmesh baju.jpg celana.png kacamata.png kulit.png rambut.png sepatu.png; do
+            if [ -f "$APP/$f" ]; then echo "OK   $f"; else echo "FALTA $f"; fail=1; fi
+          done
+          if /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist" | grep -q "MobileHouseArrest"; then
+            echo "OK   bundle id"
+          else
+            echo "bundle id incorrecto"; fail=1
+          fi
+          if lipo -archs "$APP/$APP_NAME" | grep -q arm64; then echo "OK   arm64"; else echo "sin arm64"; fail=1; fi
+          if [ "$fail" != "0" ]; then echo "bundle incompleto: build cortado"; exit 1; fi
       - name: Empaquetar .ipa
         script: |
           set -e

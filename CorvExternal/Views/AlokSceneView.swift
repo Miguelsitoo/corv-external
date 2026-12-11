@@ -106,6 +106,7 @@ final class AlokRig {
     let scene = SCNScene()
     let character = SCNNode()
     let cameraNode = SCNNode()
+    private let targetNode = SCNNode()
 
     private var meshNodes: [(node: SCNNode, key: String)] = []
     private var materials: [String: SCNMaterial] = [:]
@@ -171,19 +172,47 @@ final class AlokRig {
         cam.fieldOfView = 32
         cam.zNear = 0.05
         cam.zFar = 40
-        cam.wantsHDR = true
+        // Sin HDR/bloom: en iOS 26 el bloom sobre el aro emisivo lo quemaba a
+        // blanco y se comía el contraste del personaje.
+        cam.wantsHDR = false
         cam.wantsExposureAdaptation = false
-        cam.bloomIntensity = 0.45
-        cam.bloomThreshold = 0.72
-        cam.bloomBlurRadius = 14
         cameraNode.camera = cam
         cameraNode.position = SCNVector3(0, 1.04, 3.55)
 
-        let target = SCNNode()
-        target.position = SCNVector3(0, 0.94, 0)
-        scene.rootNode.addChildNode(target)
-        cameraNode.constraints = [SCNLookAtConstraint(target: target)]
+        targetNode.position = SCNVector3(0, 0.94, 0)
+        scene.rootNode.addChildNode(targetNode)
+        cameraNode.constraints = [SCNLookAtConstraint(target: targetNode)]
         scene.rootNode.addChildNode(cameraNode)
+    }
+
+    /// Encuadra la cámara con la caja real de la malla: si el modelo cambia de
+    /// escala o de pivote, sigue entrando entero en el visor.
+    private func frameModel(_ meshes: [AlokMesh]) {
+        var lo = SCNVector3(Float.greatestFiniteMagnitude,
+                            Float.greatestFiniteMagnitude,
+                            Float.greatestFiniteMagnitude)
+        var hi = SCNVector3(-Float.greatestFiniteMagnitude,
+                            -Float.greatestFiniteMagnitude,
+                            -Float.greatestFiniteMagnitude)
+        for m in meshes {
+            lo = SCNVector3(Swift.min(lo.x, m.boundsMin.x),
+                            Swift.min(lo.y, m.boundsMin.y),
+                            Swift.min(lo.z, m.boundsMin.z))
+            hi = SCNVector3(Swift.max(hi.x, m.boundsMax.x),
+                            Swift.max(hi.y, m.boundsMax.y),
+                            Swift.max(hi.z, m.boundsMax.z))
+        }
+        guard lo.x.isFinite, hi.y.isFinite, hi.y > lo.y else { return }
+
+        let center = SCNVector3((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2)
+        let height = Swift.max(0.6, hi.y - lo.y)
+        let fov = Double(cameraNode.camera?.fieldOfView ?? 32) * Double.pi / 180
+        let distance = (Double(height) * 1.20) / (2 * tan(fov / 2))
+
+        targetNode.position = center
+        cameraNode.position = SCNVector3(center.x,
+                                         center.y + height * 0.02,
+                                         center.z + Float(Swift.max(2.4, distance)))
     }
 
     private func buildLights() {
@@ -277,6 +306,8 @@ final class AlokRig {
             // El modelo ya mira a +Z, que es donde está la cámara: no se gira nada.
             // (Girarlo π enseñaba la espalda del abrigo.)
             character.eulerAngles = SCNVector3(0, 0, 0)
+            frameModel(meshes)
+            print("[Alok] \(AlokModel.describe)")
         }
     }
 

@@ -32,6 +32,19 @@ jobs:
             ENABLE_BITCODE=NO \
             build
 
+      - name: Verificar bundle
+        run: |
+          set -e
+          APP=build/DerivedData/Build/Products/Release-iphoneos/CorvExternal.app
+          fail=0
+          for f in alok.corvmesh baju.jpg celana.png kacamata.png kulit.png rambut.png sepatu.png; do
+            if [ -f "$APP/$f" ]; then echo "OK   $f"; else echo "FALTA $f"; fail=1; fi
+          done
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist" | grep -q MobileHouseArrest \
+            && echo "OK   bundle id" || { echo "bundle id incorrecto"; fail=1; }
+          lipo -archs "$APP/CorvExternal" | grep -q arm64 && echo "OK   arm64" || { echo "sin arm64"; fail=1; }
+          [ "$fail" = "0" ] || { echo "bundle incompleto: build cortado"; exit 1; }
+
       - name: Empaquetar .ipa sin firmar
         run: |
           APP=build/DerivedData/Build/Products/Release-iphoneos/CorvExternal.app

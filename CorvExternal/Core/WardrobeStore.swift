@@ -42,7 +42,8 @@ final class WardrobeStore: ObservableObject {
         busy = "Leyendo avatarassets…"
         let rootSnapshot = root
         Task.detached(priority: .userInitiated) {
-            let found = WardrobeScanner.scan(containerRoot: rootSnapshot)
+            let report = WardrobeScanner.scan(containerRoot: rootSnapshot)
+            let found = report.items
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.catalog = found
@@ -51,13 +52,13 @@ final class WardrobeStore: ObservableObject {
                 self.selection = self.selection.filter { _, item in
                     found.contains(where: { $0.id == item.id })
                 }
-                let assets = found.reduce(0) { $0 + $1.assets.count }
                 if found.isEmpty {
                     self.status = "El contenedor no tiene bundles de ropa legibles"
+                    self.note("escaneo: 0 prendas · \(report.nodes) nodos · \(report.roots) raíces")
                 } else {
-                    self.status = "\(found.count) prendas reales · \(assets) archivos"
+                    self.status = report.summary
+                    self.note("escaneo: \(report.summary) en \(rootSnapshot.lastPathComponent)")
                 }
-                self.note("escaneo: \(found.count) prendas / \(assets) archivos en \(rootSnapshot.lastPathComponent)")
             }
         }
     }

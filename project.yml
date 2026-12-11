@@ -36,18 +36,33 @@ targets:
           - "Info.plist"
           - "CorvExternal.entitlements"
           - "Resources"
-      # Los recursos del visor 3D (malla .corvmesh + texturas del modelo) se declaran
-      # aparte para que XcodeGen los copie siempre como recursos, sueltos en la raíz del
-      # bundle (Bundle.main.url(forResource: "alok", withExtension: "corvmesh")).
-      - path: CorvExternal/Resources
+      # Los recursos del visor 3D se declaran UNO A UNO. Declarar la carpeta
+      # entera dejaba el .corvmesh fuera del bundle en algunas versiones de
+      # XcodeGen (extensión desconocida → no entraba en Resources) y el visor
+      # salía vacío sin ningún error visible.
+      - path: CorvExternal/Resources/Alok/alok.corvmesh
+        buildPhase: resources
+      - path: CorvExternal/Resources/Alok/alok.corvmesh.json
+        buildPhase: resources
+      - path: CorvExternal/Resources/Alok/baju.jpg
+        buildPhase: resources
+      - path: CorvExternal/Resources/Alok/celana.png
+        buildPhase: resources
+      - path: CorvExternal/Resources/Alok/kacamata.png
+        buildPhase: resources
+      - path: CorvExternal/Resources/Alok/kulit.png
+        buildPhase: resources
+      - path: CorvExternal/Resources/Alok/rambut.png
+        buildPhase: resources
+      - path: CorvExternal/Resources/Alok/sepatu.png
         buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.apple.mobile.MobileHouseArrest
         INFOPLIST_FILE: CorvExternal/Info.plist
         CODE_SIGN_ENTITLEMENTS: CorvExternal/CorvExternal.entitlements
-        MARKETING_VERSION: "1.0.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "1.1.0"
+        CURRENT_PROJECT_VERSION: "2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         SUPPORTS_MACCATALYST: "NO"

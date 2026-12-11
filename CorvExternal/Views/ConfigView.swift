@@ -105,14 +105,40 @@ struct ConfigContent: View {
                     .foregroundStyle(Theme.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
 
+                HStack {
+                    Text("BACKEND")
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .tracking(0.8)
+                        .foregroundStyle(Theme.inkFaint)
+                    Spacer()
+                    Text(engine.kernelBackend)
+                        .font(Theme.monoFont)
+                        .foregroundStyle(engine.kernelStatus?.isOK == true ? Theme.ink : Theme.inkSoft)
+                }
+                .padding(.vertical, 2)
+
+                HStack {
+                    Text("APP GROUP")
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .tracking(0.8)
+                        .foregroundStyle(Theme.inkFaint)
+                    Spacer()
+                    Text(engine.kernelAppGroup)
+                        .font(Theme.monoFont)
+                        .foregroundStyle(Theme.inkSoft)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                .padding(.vertical, 2)
+
                 HStack(spacing: 8) {
-                    Button(engine.kernelStatus?.isOK == true ? "Reejecutar" : "Ejecutar cadena") {
+                    Button(engine.kernelStatus?.isOK == true ? "Reejecutar" : "Ejecutar acceso") {
                         engine.startKernelEscape(force: true)
                     }
                     .buttonStyle(CorvButtonStyle(kind: .secondary, compact: true))
                     .disabled(engine.kernelBusy || !engine.kernelSupported || engine.kernelStatus == .retryNeeded)
 
-                    CorvBadge(text: engine.kernelSupported ? "soportado" : "sin offsets")
+                    CorvBadge(text: engine.kernelSupported ? "compatible" : "no disponible")
                 }
             }
         }
@@ -132,10 +158,10 @@ struct ConfigContent: View {
 
     private var kernelMessage: String {
         if engine.kernelBusy {
-            return "La cadena corre en segundo plano; la app sigue respondiendo."
+            return "El acceso corre en segundo plano; la app sigue respondiendo."
         }
         guard let status = engine.kernelStatus else {
-            return "Necesario para leer com.dts.freefireth: kexploit + sandbox escape, sin jailbreak."
+            return "bad_query (iOS 26.0 – 26.6.1) · worse_query (26.7+ con App Group) · kernel (17.0 – 26.0.x). Sin jailbreak."
         }
         guard !engine.kernelDiagnostic.isEmpty else { return status.detail }
         return "\(status.detail) · \(engine.kernelDiagnostic)"

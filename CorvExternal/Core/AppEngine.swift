@@ -78,35 +78,38 @@ final class AppEngine: ObservableObject {
 
     @Published var kernelStatus: KernelStatus? = nil
     @Published var kernelDiagnostic: String = ""
+    @Published var kernelBackend: String = "—"
     @Published var kernelBusy: Bool = false
 
     var kernelSummary: String { KernelRunner.summary() }
     var kernelSupported: Bool { KernelRunner.supported() }
+    var kernelAppGroup: String { KernelRunner.appGroup() }
 
-    /// Ejecuta kexploit + sandbox_escape para poder leer contenedores ajenos.
-    /// `force` reintenta aunque ya haya salido bien (o después de un fallo).
+    /// Ejecuta el intento de acceso (bad_query → worse_query → kernel) para poder
+    /// leer contenedores ajenos. `force` reintenta aunque ya haya salido bien.
     func startKernelEscape(force: Bool = false) {
         guard !kernelBusy else { return }
         if kernelStatus?.isOK == true && !force { return }
 
         kernelBusy = true
-        kernelDiagnostic = "ejecutando cadena…"
-        note("kernel: \(KernelRunner.summary())")
+        kernelDiagnostic = "ejecutando acceso…"
+        note("acceso: \(KernelRunner.summary())")
 
         Task {
             let report = await KernelRunner.run()
             self.kernelBusy = false
             self.kernelStatus = report.status
             self.kernelDiagnostic = report.diagnostic
+            self.kernelBackend = report.backend
 
             if report.status.isOK {
-                note("kernel: escape OK · \(report.containers) contenedores visibles")
+                note("acceso: \(report.backend) OK · \(report.containers) contenedores visibles")
                 self.refreshContainers()
                 if self.target == nil {
-                    note("kernel: el acceso funciona pero Free Fire no aparece; revisa que esté instalado")
+                    note("acceso: funciona pero Free Fire no aparece; revisa que esté instalado")
                 }
             } else {
-                note("kernel: \(report.status.label) — \(report.diagnostic)")
+                note("acceso: \(report.status.label) — \(report.diagnostic)")
             }
         }
     }

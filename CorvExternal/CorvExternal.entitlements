@@ -36,6 +36,10 @@
 		<string>BrowseInfo</string>
 		<string>Install</string>
 	</array>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.apple.mobile.MobileHouseArrest</string>
+	</array>
 	<key>application-identifier</key>
 	<string>com.apple.mobile.MobileHouseArrest</string>
 </dict>

@@ -36,6 +36,7 @@ struct AlokMesh {
     let boundsMax: SCNVector3
 
     var triangles: Int { indices.count / 3 }
+    var vertexCount: Int { positions.count }
 }
 
 enum AlokModelError: LocalizedError {
@@ -61,11 +62,55 @@ enum AlokModel {
     }()
 
     static func load() throws -> [AlokMesh] {
-        guard let url = Bundle.main.url(forResource: "alok", withExtension: "corvmesh") else {
+        guard let url = locate() else {
             throw AlokModelError.missingResource
         }
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         return try parse(data)
+    }
+
+    /// El .corvmesh tiene que quedar SUELTO en la raíz del bundle. XcodeGen a
+    /// veces lo deja dentro de una carpeta de grupo si el recurso se declara por
+    /// directorio: aquí se prueban las rutas reales antes de rendirse, y si no
+    /// aparece se busca una vez en todo el bundle (acotado).
+    static func locate() -> URL? {
+        let name = "alok"
+        let ext = "corvmesh"
+        if let url = Bundle.main.url(forResource: name, withExtension: ext) { return url }
+        for dir in ["Resources/Alok", "Alok", "Resources", "Resources/Alok.corvmesh"] {
+            if let url = Bundle.main.url(forResource: name, withExtension: ext, subdirectory: dir) {
+                return url
+            }
+        }
+        let fm = FileManager.default
+        guard let walker = fm.enumerator(at: Bundle.main.bundleURL,
+                                         includingPropertiesForKeys: [.isRegularFileKey],
+                                         options: [.skipsHiddenFiles]) else { return nil }
+        var visited = 0
+        for case let url as URL in walker {
+            visited += 1
+            if visited > 6_000 { break }
+            if url.lastPathComponent == "\(name).\(ext)" { return url }
+        }
+        return nil
+    }
+
+    /// Resumen legible del estado de la malla (para el visor y el registro).
+    static var describe: String {
+        switch shared {
+        case .success(let meshes):
+            let verts = meshes.reduce(0) { $0 + $1.vertexCount }
+            let tris = meshes.reduce(0) { $0 + $1.triangles }
+            return "malla real · \(meshes.count) piezas · \(verts) vértices · \(tris) triángulos"
+        case .failure(let error):
+            return "malla no cargada: \(error.localizedDescription)"
+        }
+    }
+
+    /// true sólo si la geometría está en memoria y es usable.
+    static var isReady: Bool {
+        if case .success = shared { return true }
+        return false
     }
 
     static func parse(_ data: Data) throws -> [AlokMesh] {

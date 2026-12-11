@@ -122,13 +122,28 @@ struct WardrobeItem: Identifiable, Hashable, Sendable {
     }
 }
 
+// MARK: - Resultado del barrido
+
+struct WardrobeScanResult: Sendable {
+    let items: [WardrobeItem]
+    let roots: Int
+    let nodes: Int
+    let unparsed: Int
+
+    var summary: String {
+        let assets = items.reduce(0) { $0 + $1.assets.count }
+        return "\(items.count) prendas · \(assets) archivos · \(roots) raíces avatarassets · \(nodes) nodos"
+            + (unparsed > 0 ? " · \(unparsed) nombres sin clasificar" : "")
+    }
+}
+
 // MARK: - Escáner
 
 enum WardrobeScanner {
 
     /// Techo de nodos recorridos: el árbol de contentcache en un móvil real puede
     /// pasar de 200k entradas y se corta para no colgar el arranque.
-    static let defaultMaxNodes = 400_000
+    static let defaultMaxNodes = 700_000
 
     /// Dos fases, porque una sola poda no sirve:
     ///
@@ -139,7 +154,7 @@ enum WardrobeScanner {
     ///  2. **Cosechar** cada una: se mira el nombre de cada hijo y, en cuanto un
     ///     nombre ya es una prenda (`male_hair_cos_id_idol54_0_slot.…`), se registra
     ///     y no se baja más: dentro del bundle no hay nada que indexar.
-    static func scan(containerRoot: URL, maxNodes: Int = defaultMaxNodes) -> [WardrobeItem] {
+    static func scan(containerRoot: URL, maxNodes: Int = defaultMaxNodes) -> WardrobeScanResult {
         let fm = FileManager.default
 
         // Fase 1 — raíces
@@ -148,7 +163,10 @@ enum WardrobeScanner {
         let seeds = [
             containerRoot.appendingPathComponent("Documents", isDirectory: true),
             containerRoot.appendingPathComponent("Library/Caches", isDirectory: true),
-            containerRoot.appendingPathComponent("Library/Application Support", isDirectory: true)
+            containerRoot.appendingPathComponent("Library/Application Support", isDirectory: true),
+            containerRoot.appendingPathComponent("Documents/contentcache/UGCCustom", isDirectory: true),
+            containerRoot.appendingPathComponent("Documents/contentcache/Optional", isDirectory: true),
+            containerRoot.appendingPathComponent("Documents/contentcache/Temp", isDirectory: true)
         ]
         for seed in seeds where fm.fileExists(atPath: seed.path) {
             for root in findAvatarRoots(in: seed, limit: 4096) where !seenRoots.contains(root.path) {
@@ -156,22 +174,30 @@ enum WardrobeScanner {
                 roots.append(root)
             }
         }
-        guard !roots.isEmpty else { return [] }
+        guard !roots.isEmpty else {
+            return WardrobeScanResult(items: [], roots: 0, nodes: 0, unparsed: 0)
+        }
 
         // Fase 2 — cosecha
         var merged: [String: (identity: String, gender: String, part: String,
                              category: WardrobeCategory, assets: [WardrobeAsset])] = [:]
         var seenPaths = Set<String>()
         var nodes = 0
+        var unparsed = 0
 
         for root in roots {
             var stack: [(URL, Int)] = [(root, 0)]
             while let (dir, depth) = stack.popLast() {
-                guard depth < 14 else { continue }
+                guard depth < 16 else { continue }
                 guard let entries = try? fm.contentsOfDirectory(
                     at: dir,
                     includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey, .fileSizeKey],
                     options: [.skipsHiddenFiles]) else { continue }
+
+                let folderName = dir.lastPathComponent.lowercased()
+                let folderPart = folderName.hasPrefix("wardrobe_")
+                    ? String(folderName.dropFirst("wardrobe_".count))
+                    : ""
 
                 for url in entries {
                     nodes += 1
@@ -183,7 +209,7 @@ enum WardrobeScanner {
                                           omittingEmptySubsequences: false)
                         .first.map(String.init) ?? name
 
-                    if let parsed = parse(stem: stem) {
+                    if let parsed = parse(stem: stem, folderPart: folderPart) {
                         let rel = relativePath(of: url, root: containerRoot)
                         guard !seenPaths.contains(rel) else { continue }
                         seenPaths.insert(rel)
@@ -205,14 +231,20 @@ enum WardrobeScanner {
                     }
 
                     let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
-                    if isDir { stack.append((url, depth + 1)) }
+                    if isDir {
+                        stack.append((url, depth + 1))
+                    } else if stem.contains("_cos_") || stem.contains("_nb") {
+                        // Nombres con pinta de prenda que no encajan en ninguna de las
+                        // 7 categorías: se cuentan para que el registro diga la verdad.
+                        unparsed += 1
+                    }
                 }
                 if nodes > maxNodes { break }
             }
             if nodes > maxNodes { break }
         }
 
-        return merged.map { slug, v in
+        let items = merged.map { slug, v in
             WardrobeItem(id: slug,
                          identity: v.identity,
                          gender: v.gender,
@@ -221,6 +253,9 @@ enum WardrobeScanner {
                          assets: v.assets.sorted { $0.path < $1.path })
         }
         .sorted { ($0.category.rawValue, $0.title) < ($1.category.rawValue, $1.title) }
+
+        return WardrobeScanResult(items: items, roots: roots.count,
+                                  nodes: nodes, unparsed: unparsed)
     }
 
     /// Busca carpetas llamadas `avatarassets`. Sólo se baja por nombres que de verdad
@@ -278,18 +313,43 @@ enum WardrobeScanner {
 
     // MARK: Parseo del nombre
 
-    static func parse(stem: String) -> (gender: String, part: String, identity: String,
-                                        variant: String, category: WardrobeCategory)? {
+    static func parse(stem: String, folderPart: String = "")
+        -> (gender: String, part: String, identity: String,
+            variant: String, category: WardrobeCategory)? {
+
         let tokens = stem.lowercased().split(separator: "_").map(String.init)
-        guard tokens.count >= 3 else { return nil }
+        guard tokens.count >= 2 else { return nil }
 
-        let gender = tokens[0]
-        guard ["male", "female", "unisex", "boy", "girl"].contains(gender) else { return nil }
+        var gender = "unisex"
+        var part: String
+        var rest: [String]
 
-        let part = tokens[1]
+        let genders: Set<String> = ["male", "female", "unisex", "boy", "girl"]
+
+        if genders.contains(tokens[0]), tokens.count >= 3 {
+            // male_hair_cos_id_idol54_0_slot
+            gender = tokens[0]
+            part = tokens[1]
+            rest = Array(tokens.dropFirst(2))
+        } else if WardrobeCategory.forPart(tokens[0]) != nil {
+            // shirt_idol54_0_slot (sin género en el nombre)
+            part = tokens[0]
+            rest = Array(tokens.dropFirst(1))
+        } else if !folderPart.isEmpty, WardrobeCategory.forPart(folderPart) != nil {
+            // el nombre no repite la parte porque la dice la carpeta wardrobe_<parte>
+            part = folderPart
+            if genders.contains(tokens[0]) {
+                gender = tokens[0]
+                rest = Array(tokens.dropFirst(1))
+            } else {
+                rest = tokens
+            }
+        } else {
+            return nil
+        }
+
         guard let category = WardrobeCategory.forPart(part) else { return nil }
 
-        var rest = Array(tokens.dropFirst(2))
         // variantes que el juego cuelga del final del nombre
         let variantTokens: Set<String> = ["slot", "overlay", "bundle", "def", "default"]
         let noise: Set<String> = ["n", "0", "1", "2", "3", "l", "h"]
@@ -309,7 +369,15 @@ enum WardrobeScanner {
         }
         guard !rest.isEmpty else { return nil }
 
-        return (gender, part, rest.joined(separator: "_"), variant, category)
+        let identity = rest.joined(separator: "_")
+        // "slot", "overlay", números sueltos… no son prendas aunque la carpeta
+        // diga wardrobe_shirt: sin este filtro el catálogo se llenaba de basura.
+        let junk: Set<String> = ["slot", "overlay", "bundle", "def", "default", "n", "l", "h"]
+        guard identity.count >= 2, identity.count <= 120,
+              !junk.contains(identity),
+              Int(identity) == nil else { return nil }
+
+        return (gender, part, identity, variant, category)
     }
 
     /// Ruta relativa a la raíz del contenedor (con separador "/").

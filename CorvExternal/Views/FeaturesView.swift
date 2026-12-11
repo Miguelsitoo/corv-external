@@ -24,8 +24,8 @@ struct FeaturesView: View {
         [
             FeatureItem(id: "core.kernel", title: "Acceso al contenedor",
                         subtitle: engine.kernelStatus?.isOK == true
-                            ? "Cadena activa: lectura fuera del sandbox"
-                            : "kexploit + sandbox escape · iOS 17 – 26.0.x",
+                            ? "Backend \(engine.kernelBackend) · lectura fuera del sandbox"
+                            : "bad_query · worse_query · kernel · sin jailbreak",
                         icon: "cpu", ready: engine.kernelStatus?.isOK == true,
                         badge: engine.kernelStatus?.label),
             FeatureItem(id: "core.apply", title: "Aplicar parche",
@@ -190,7 +190,7 @@ struct FeaturesView: View {
     private var statusPill: some View {
         let ok = engine.target != nil
         let busy = engine.kernelBusy
-        let text: String = ok ? "listo" : (busy ? "kernel…" : "sin acceso")
+        let text: String = ok ? "listo" : (busy ? "acceso…" : "sin acceso")
         let tint: Color = ok
             ? Color(red: 0.20, green: 0.78, blue: 0.44)
             : (busy ? Color.white.opacity(0.75) : Theme.accent)
