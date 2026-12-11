@@ -33,6 +33,7 @@ typedef struct {
 
 static volatile int g_running = 0;   // 1 mientras corre la cadena
 static volatile int g_live = 0;      // 1 cuando kread/kwrite ya funcionan
+static volatile int g_attempted = 0; // 1 en cuanto la cadena tocó el kernel una vez
 static int g_status = CORV_KERNEL_OK;
 static char g_diag[640] = "sin ejecutar";
 static char g_summary[256] = "";
@@ -171,6 +172,15 @@ int corv_kernel_status(void) {
 int corv_kernel_escape(void) {
     if (__atomic_load_n(&g_live, __ATOMIC_SEQ_CST)) return CORV_KERNEL_OK;
 
+    // Una segunda pasada sobre un proceso ya tocado por la cadena puede dejar el
+    // kernel inestable: se exige reiniciar la app en vez de reintentar a ciegas.
+    if (__atomic_load_n(&g_attempted, __ATOMIC_SEQ_CST)) {
+        g_status = CORV_KERNEL_ERR_RETRY;
+        snprintf(g_diag, sizeof(g_diag),
+                 "la cadena ya se ejecutó en este proceso; cierra y abre la app para reintentar");
+        return CORV_KERNEL_ERR_RETRY;
+    }
+
     if (__atomic_exchange_n(&g_running, 1, __ATOMIC_SEQ_CST)) {
         return CORV_KERNEL_ERR_BUSY;
     }
@@ -184,6 +194,8 @@ int corv_kernel_escape(void) {
             result = corv_is_a10_on_17() ? CORV_KERNEL_ERR_CPU : CORV_KERNEL_ERR_OS;
         } else {
             corv_kexec_reset();
+            // Desde aquí el proceso ya no es virgen: no habrá segunda pasada.
+            __atomic_store_n(&g_attempted, 1, __ATOMIC_SEQ_CST);
 
             CorvKernelJob job = { CORV_KERNEL_ERR_CHAIN };
             pthread_attr_t attr;
@@ -256,6 +268,10 @@ int corv_kernel_escape(void) {
         case CORV_KERNEL_ERR_FS:
             snprintf(g_diag, sizeof(g_diag),
                      "escape sin efecto: Data/Application sigue sin listarse");
+            break;
+        case CORV_KERNEL_ERR_RETRY:
+            snprintf(g_diag, sizeof(g_diag),
+                     "la cadena ya se ejecutó en este proceso; cierra y abre la app para reintentar");
             break;
         default:
             snprintf(g_diag, sizeof(g_diag), "resultado desconocido (%d)", result);

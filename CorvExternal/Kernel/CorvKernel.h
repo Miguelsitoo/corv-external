@@ -25,6 +25,7 @@
 #define CORV_KERNEL_ERR_SELF     (-7)  // proc_self() nulo tras la cadena
 #define CORV_KERNEL_ERR_SANDBOX  (-8)  // sandbox_escape() no verificó escritura
 #define CORV_KERNEL_ERR_FS       (-9)  // el barrido de contenedores sigue vacío
+#define CORV_KERNEL_ERR_RETRY   (-10)  // la cadena ya se ejecutó: hace falta reiniciar la app
 
 /// Bloqueante (segundos). Devuelve uno de los códigos de arriba.
 /// Llamar SIEMPRE fuera del hilo principal.

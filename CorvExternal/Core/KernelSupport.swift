@@ -25,6 +25,7 @@ enum KernelStatus: Int32, Equatable {
     case noSelfProc         = -7
     case sandboxFailure     = -8
     case filesystemBlocked  = -9
+    case retryNeeded        = -10
 
     var isOK: Bool { self == .ok }
 
@@ -41,6 +42,7 @@ enum KernelStatus: Int32, Equatable {
         case .noSelfProc:        return "sin proc"
         case .sandboxFailure:    return "sandbox"
         case .filesystemBlocked: return "sin efecto"
+        case .retryNeeded:       return "reinicia"
         }
     }
 
@@ -67,6 +69,8 @@ enum KernelStatus: Int32, Equatable {
             return "sandbox_escape no pudo verificar escritura en /var/mobile"
         case .filesystemBlocked:
             return "el escape no cambió nada: Data/Application sigue sin listarse"
+        case .retryNeeded:
+            return "la cadena ya tocó el kernel en este proceso: reinicia la app para reintentar"
         }
     }
 }
